@@ -2,7 +2,7 @@
 
 SEO Content Pipeline is a self-hosted web application for teams that publish search content on WordPress. A model proposes article ideas from audience data and from the posts already on the site. A person picks the ideas worth writing. A model drafts each article from the brief, the site's editorial guidelines and a style guide. An SEO specialist model reads the draft against a researched set of SEO advice (the playbook) and asks the writer for changes. A third pass, the editor, checks risky claims, sourcing and voice, and repairs what it can. A person edits and approves the result, and the app pushes it to WordPress as a draft post. Every two weeks a research run checks a list of watched SEO and AI-search sources. What changed there, search results and the edits people make come back as proposed changes to the playbook, and a person decides which ones to keep.
 
-It runs with `docker compose up`. You bring your own model provider keys and your own WordPress site. It is licensed under MIT.
+It runs with `docker compose up`. You bring your own model provider keys and your own WordPress site. It is free for noncommercial use; see [Licence](#licence).
 
 ## The problem
 
@@ -338,4 +338,4 @@ Not done, as marked in the source:
 
 ## Licence
 
-MIT. See `LICENSE`.
+Free to download, run and modify for noncommercial use. Commercial use needs written permission: ask through [julianfeder.me](https://julianfeder.me). Modify it only in a fork, and credit Julian Feder with a link to this repository. The full terms are in [`LICENSE`](LICENSE). This is a source-available licence, not an open source one.

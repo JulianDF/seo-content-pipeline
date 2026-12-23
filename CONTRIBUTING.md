@@ -39,4 +39,4 @@ Write short sentences. Say what something does and what it does not do. Do not c
 
 ## Pull requests
 
-Keep a change focused. Describe what changed and why, and say which checks you ran. By contributing you agree that your work is released under the MIT licence of this repository.
+Keep a change focused. Describe what changed and why, and say which checks you ran. By contributing you agree that your work is released under this repository's licence, and that Julian Feder may also license it on other terms, including commercially.
