@@ -1,0 +1,107 @@
+.scope {
+  unicode-bidi: isolate;
+}
+.scope:lang(ar),
+.scope:lang(fa),
+.scope:lang(ur) {
+  line-height: 1.8;
+}
+
+/* Article typography. Everything is logical, so it mirrors in rtl content. */
+.prose {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  line-height: var(--leading-prose);
+  max-inline-size: var(--measure-prose);
+  color: var(--color-ink);
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  overflow-wrap: break-word;
+}
+.prose > * + * {
+  margin-block-start: 1em;
+}
+.prose :is(h1, h2, h3, h4) {
+  font-family: var(--font-serif);
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance;
+}
+.prose h1 {
+  font-size: var(--text-4xl);
+  line-height: var(--leading-4xl);
+  font-weight: var(--weight-semibold);
+  margin-block-end: 0.6em;
+}
+.prose h2 {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  margin-block-start: 1.9em;
+}
+.prose h3 {
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  margin-block-start: 1.6em;
+}
+.prose h4 {
+  font-size: var(--text-lg);
+  margin-block-start: 1.4em;
+}
+.prose :is(h2, h3, h4) + * {
+  margin-block-start: 0.6em;
+}
+.prose :is(ul, ol) {
+  padding-inline-start: 1.4em;
+}
+.prose li + li {
+  margin-block-start: 0.35em;
+}
+.prose li::marker {
+  color: var(--color-ink-faint);
+}
+.prose blockquote {
+  padding-inline-start: 1em;
+  border-inline-start: 2px solid var(--color-rule-strong);
+  color: var(--color-ink-muted);
+  font-style: italic;
+}
+.prose figure img,
+.prose > img {
+  border-radius: var(--radius-sm);
+  block-size: auto;
+}
+.prose figcaption {
+  margin-block-start: 0.5em;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+}
+.prose table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.prose :is(th, td) {
+  text-align: start;
+  padding: 0.4em 0.6em;
+  border-block-end: var(--rule-width) solid var(--color-rule);
+}
+.prose code {
+  padding: 0.1em 0.3em;
+  border-radius: var(--radius-sm);
+  background: var(--color-sunken);
+}
+.prose pre {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-sunken);
+  overflow-x: auto;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  direction: ltr;
+  text-align: start;
+}
+.prose hr {
+  margin-block: 2em;
+}

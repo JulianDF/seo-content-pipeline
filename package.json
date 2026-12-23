@@ -1,0 +1,33 @@
+{
+  "name": "seo-content-pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w shared && npm run build -w web && npm run build -w server",
+    "start": "npm run start -w server",
+    "worker": "npm run worker -w server",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "npm run build -w shared && npm run typecheck -w server && npm run typecheck -w web",
+    "test": "npm run build -w shared && npm run test -w server && npm run test -w web",
+    "db:generate": "npm run db:generate -w server",
+    "db:migrate": "npm run db:migrate -w server",
+    "eval": "npm run build -w shared && node --env-file-if-exists=.env --import tsx server/scripts/eval.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2"
+  }
+}

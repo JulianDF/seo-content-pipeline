@@ -1,0 +1,958 @@
+{
+  "note": "Researched seed playbook of 2026-12-22, condensed from the 48 rules drafted on 2026-12-21. Advice to apply with judgment; nothing here is a gate.",
+  "rules": [
+    {
+      "key": "int-1",
+      "category": "intent",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "Serve the reader's goal from the brief",
+      "body": "Work out what the reader wants to do (learn, decide, compare, fix something) and give them all of it in one article on one main topic. Answer the follow-up questions that belong to that topic. Then stop: length follows from the question, not from a word count.",
+      "why": "Google's people-first guidance asks whether readers learned enough to reach their goal, and says it has no preferred word count. Google also says its AI features send related sub-queries, and an industry study read the many AI Overview citations from outside the top 10 as coming from those. Bing's 2026 guidelines, as reported, say pages on a single topic are more likely to be used in answers.",
+      "applies_to": "Every article.",
+      "set_aside_when": "The brief can set a narrower goal. A related question that needs real depth gets its own article. In a roundup or hub, the collection is the topic.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google); study, industry (effect of sub-queries on citations); Bing guidelines read through a news report."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://ahrefs.com/blog/ai-overview-citations-top-10/",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.searchenginejournal.com/bing-adds-geo-to-official-guidelines-expands-ai-abuse-definitions/568442/",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "int-3",
+      "category": "intent",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "State the topic in the words people search with",
+      "body": "Use the words readers type for this topic in the title and the text, and in headings where they fit. Synonyms count, and no phrase needs a set place or a set number of uses. When beginners and experts say it differently, use both.",
+      "why": "Google's How Search Works page calls words shared with the query the most basic signal of relevance, and says its synonym system finds pages without the exact words. A 2026 preprint found that, within a site, pages whose titles and paragraphs closely match the meaning of users' questions were cited more often by ChatGPT.",
+      "applies_to": "Every article.",
+      "set_aside_when": "A term the audience would find wrong or offensive, even if searched.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google How Search Works); study (preprint). Exact-phrase placement: no evidence found."
+      },
+      "sources": [
+        {
+          "url": "https://www.google.com/search/howsearchworks/how-search-works/ranking-results/",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/abs/2610.15033",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "int-4",
+      "category": "intent",
+      "acted_by": "planner",
+      "tier": "should",
+      "person_input": "",
+      "title": "Flag briefs the publisher cannot answer well",
+      "body": "When a topic needs expertise or information the publisher does not have, or promises an answer that does not exist (an unconfirmed date, for example), tell the editor instead of planning around the gap.",
+      "why": "Google lists entering niches without real expertise and promising answers that do not exist as search-first warning signs.",
+      "applies_to": "Brief review before drafting.",
+      "set_aside_when": "When the brief already supplies the missing expertise or sources.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "ttl-1",
+      "category": "meta",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "Write a descriptive, specific title",
+      "body": "Say what the article delivers, in plain words, in the language of the article. No exaggeration, no shock value, no repeated keywords. Put a year in the title only when the content is current for it.",
+      "why": "Google's title link guidance asks for descriptive, concise titles, warns against keyword stuffing, and says Google may replace a title that is out of date or in another language or script than the page. Its helpful-content questions ask whether the title avoids exaggeration.",
+      "applies_to": "Every article.",
+      "set_aside_when": "Length is a judgment call. A date belongs in the title when it is the subject. Brand names may be in another script.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/title-link",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "meta-1",
+      "category": "meta",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Write a unique description that summarises the article",
+      "body": "Say in the description what the reader gets, with a concrete detail or two. No keyword lists, and no text shared with other pages. Title, main heading and description should clearly be about the same article.",
+      "why": "Google uses the description when it sums up the page better than the text on it, and recommends unique descriptions with useful facts. It builds the title link from the title, the main heading and other signals. Microsoft recommends that title, heading and description agree and state value rather than keywords.",
+      "applies_to": "Every article.",
+      "set_aside_when": "Search engines often rewrite the description, so it is not worth extra rounds. The main heading may be warmer or longer than the title.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/snippet",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/title-link",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "str-1",
+      "category": "structure",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Use headings that tell the reader what each section answers",
+      "body": "Give a longer article sections with headings that state the point or the question of the section. Replace \"Overview\" or \"More tips\" with what the section says.",
+      "why": "Google recommends headings to help navigation and lists clear headings in its AI features guidance. Microsoft says AI systems treat H2 and H3 as section boundaries.",
+      "applies_to": "Articles with more than one section.",
+      "set_aside_when": "Short answers or narrative pieces where headings would interrupt the reading.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "str-2",
+      "category": "structure",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Put the main answer early",
+      "body": "When the reader came with a question, answer it near the top in a sentence or two. Then give the detail, the reasons and the exceptions.",
+      "why": "Bing's 2026 guidelines, as reported, say essential information should sit near the top. Microsoft recommends direct one-to-two-sentence answers that can be lifted into AI responses.",
+      "applies_to": "Question-led and how-to articles.",
+      "set_aside_when": "Stories, essays and pieces where the answer only makes sense after the context.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Bing guidance read through a news report; Microsoft blog read directly)."
+      },
+      "sources": [
+        {
+          "url": "https://www.searchenginejournal.com/bing-adds-geo-to-official-guidelines-expands-ai-abuse-definitions/568442/",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "str-4",
+      "category": "structure",
+      "acted_by": "writer",
+      "tier": "nice",
+      "person_input": "",
+      "title": "Use lists and tables where the content is a list or a comparison",
+      "body": "Steps, options and side-by-side comparisons read better as a list or a table. Reasoning and stories read better as prose, so do not bullet everything.",
+      "why": "Microsoft recommends lists, numbered steps and comparison tables for such content, and warns against both walls of text and bulleting everything. A 2026 controlled study found that formatting alone had little effect on AI citation, so format for the reader.",
+      "applies_to": "How-tos, comparisons, roundups.",
+      "set_aside_when": "Argument and narrative, where prose carries the reasoning.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented; study (preprint) on the limited citation effect."
+      },
+      "sources": [
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/abs/2605.25517",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "pas-1",
+      "category": "geo",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Make key sentences understandable on their own",
+      "body": "In a sentence that states a fact, a definition or a recommendation, name the subject instead of pointing back to it with \"it\" or \"this\". Call the same thing by the same name throughout.",
+      "why": "Microsoft recommends sentences that make sense out of context. Bing's 2026 guidelines, as reported, ask for explicit facts and consistent names, and a Bing post says splitting content for retrieval can distort its meaning. Google says content does not need to be chunked for AI.",
+      "applies_to": "Factual and advisory passages.",
+      "set_aside_when": "Narrative and transitions. This is no reason to break the article into fragments.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.searchenginejournal.com/bing-adds-geo-to-official-guidelines-expands-ai-abuse-definitions/568442/",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://blogs.bing.com/search/May-2026/Evolving-role-of-the-index-From-ranking-pages-to-supporting-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "pas-2",
+      "category": "geo",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Be specific",
+      "body": "Prefer a figure, a named example or a concrete detail to a vague qualifier, when you have a reliable one and it helps the reader. Keep a figure's unit and basis (per hour, per month, per person). Say when a price, a law or a statistic was true if it may have changed. The figure can stand on its own: where it came from belongs in the sources list, unless the reader needs to know who says so.",
+      "why": "Microsoft recommends measurable facts over vague claims. Bing says stale facts produce misleading AI answers, Google favours fresh content for queries that expect it, and a preprint found that language models rank recently dated passages higher. In the GEO lab study (KDD 2024) added statistics raised visibility in AI answers. A 2026 live-web test found mixed results and unfaithful numbers in every rewrite of that kind it checked, so the value is in accuracy, not in more numbers.",
+      "applies_to": "Factual, comparative and advisory passages.",
+      "set_aside_when": "Where no reliable figure exists. Never invent one, and never add one only for AI visibility.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Microsoft, Bing, Google); study (peer-reviewed lab study; preprints, the live-web test with mixed results)."
+      },
+      "sources": [
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/html/2311.09735v3",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/abs/2611.01126",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ranking-systems-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://blogs.bing.com/search/May-2026/Evolving-role-of-the-index-From-ranking-pages-to-supporting-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/abs/2509.11353",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "org-1",
+      "category": "depth",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "Add value beyond the sources and the existing results",
+      "body": "Give the reader something they would not get from a rewording of other pages: your own explanation, comparison, worked example or judgment, or first-hand material from the brief. Write in your own words. Do not follow another page section by section, and do not reuse a merchant's product text.",
+      "why": "Google's spam policies name AI-generated pages without added value, stitched or scraped content, and affiliate pages that copy the merchant's text. Its helpful-content guidance lists mainly summarising others as a warning sign, its ranking systems favour original reporting and can demote sites with many valid copyright removals, and its reviews guidance points affiliate sites to the same policy. Reports of the 2025 rater guidelines say copied or paraphrased content with little added value is rated Lowest.",
+      "applies_to": "Every article.",
+      "set_aside_when": "Never wholly. In a basic explainer the added value can be clarity and good examples. Short, attributed quotations are fine.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google spam policies, helpful content, ranking systems guide). Rater guidelines read through a news report; the guidelines PDF was too large to open."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.seroundtable.com/google-search-quality-rater-guidelines-generative-ai-38842.html",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ranking-systems-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/specialty/ecommerce/write-high-quality-reviews",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "exp-1",
+      "category": "trust",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "A few sentences of your own experience with this topic: what you did, saw or tested, and what happened. Put it in the notes for the writer, or in a rewrite request once the draft exists.",
+      "title": "Use real experience, and never invent it",
+      "body": "Use the first-hand experience, tests, cases and expert input the publisher supplies. Never make up an anecdote, a test or a credential. When there is none, write without it and tell the editor what would strengthen the piece.",
+      "why": "Google's guidance values first-hand expertise and calls fabricated authors and false credentials deceptive. Its reviews guidance asks for evidence of the writer's own experience.",
+      "applies_to": "Every article; strongly for reviews and recommendations.",
+      "set_aside_when": "",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/specialty/ecommerce/write-high-quality-reviews",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "exp-4",
+      "category": "trust",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "Name and qualification of the person who reviewed the health, money or safety advice, if anyone did. Put it in the notes for the writer, or in a rewrite request once the draft exists.",
+      "title": "Take more care with health, money and safety",
+      "body": "Rest advice on official or professional sources, follow established expert consensus, and say so when the article departs from it. Word it as general information, not as an instruction for one person. When a qualified person reviewed the advice, name them as the publisher supplies it, and never invent a reviewer.",
+      "why": "Google says its systems give more weight to strong E-E-A-T on topics that can affect health, financial stability or safety. Reports of the rater guidelines say content on such topics that is inaccurate, contradicts expert consensus or could cause harm is rated Low to Lowest. No source documents a ranking effect of naming a reviewer.",
+      "applies_to": "Passages on health, money, law or safety, also inside a lighter article.",
+      "set_aside_when": "Low-stakes topics.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google helpful content). Rater guideline wording read through news reports and a search summary; the guidelines PDF was too large to open."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.seroundtable.com/google-search-quality-rater-guidelines-generative-ai-38842.html",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "src-1",
+      "category": "sourcing",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Name a source when it matters who said it",
+      "body": "Name a source in the text only when who said it matters to the reader: a quotation, a contested or surprising claim, a study the passage is about. Everything else reads better without attribution. End an article that relies on figures, quotations or studies with a short list of the pages it draws on. Link in the body only to a page the reader would want to open.",
+      "why": "Google's link guidance says citing sources with external links can help establish trust and to link when it makes sense. Google has said outbound links are not a ranking factor, and its helpful-content questions ask about clear sourcing. In the GEO lab study, citing sources in the text raised visibility in AI answers. That is a lab result and no reason to attribute every sentence. A list at the end is a convention, not a tested practice.",
+      "applies_to": "Articles that rely on figures, quotations or studies.",
+      "set_aside_when": "Light articles that rest on general knowledge need no list.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google link guidance); study (peer-reviewed GEO study, attribution not links). The list at the end is a convention without evidence of its own."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.seroundtable.com/google-says-outbound-links-are-not-a-ranking-factor-21545.html",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/abs/2311.09735",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "src-2",
+      "category": "sourcing",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "Get the facts right",
+      "body": "Use only figures, names, quotes and claims you can back up, also in the title, the description and the alt text. Prefer official and primary sources, and do not lean on one shop or commercial page for several claims. When you cannot back something up, leave it out or say it is uncertain.",
+      "why": "Google says generative models can be inaccurate, recommends checking all AI-generated content and metadata, and asks about easily verified errors and clear sourcing. Anthropic's engineers found that research agents preferred content farms over authoritative sources until told otherwise. The limit on one commercial source is a judgment call.",
+      "applies_to": "Every article.",
+      "set_aside_when": "A product article may rest on the seller's own page for that product.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google); vendor engineering post (source quality). The limit on one commercial source is a judgment call."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "lnk-2",
+      "category": "links",
+      "acted_by": "writer",
+      "tier": "should",
+      "person_input": "",
+      "title": "Link to related articles where they help the reader",
+      "body": "Link to the site's related posts at the point where a reader would want them, and suggest older posts that should link to this one. The link text says where the link goes, in a few words that fit the sentence.",
+      "why": "Google says every page you care about should have a link from at least one other page on the site, and asks for descriptive, reasonably short link text that is not \"click here\" and not stuffed with keywords.",
+      "applies_to": "When related content exists; the advice on link text holds for every link.",
+      "set_aside_when": "Do not add links just to reach a number.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "lnk-4",
+      "category": "links",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "In recommendations, explain each pick",
+      "body": "Say why each item is recommended, who it suits, how it compares and what its drawbacks are, with first-hand evidence where the publisher has it. Where it helps the reader, link to more than one seller.",
+      "why": "Google's reviews guidance asks for comparisons, pros and cons, evidence of experience and reasons for any \"best\" pick, and suggests links to several sellers.",
+      "applies_to": "Reviews, roundups, gift guides.",
+      "set_aside_when": "Articles that recommend no products. One seller is fine when only one exists or the publisher has a disclosed partnership.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/specialty/ecommerce/write-high-quality-reviews",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "spm-1",
+      "category": "policy",
+      "acted_by": "writer",
+      "tier": "must",
+      "person_input": "",
+      "title": "Write for readers, not for machines",
+      "body": "Do not repeat keywords unnaturally or write passages only to trigger a citation. Nothing on the page may be hidden from readers or address an AI system.",
+      "why": "Google's spam policies prohibit keyword stuffing and hidden text, and since 15 May 2026 also cover attempts to manipulate its AI answers. Bing's 2026 guidelines, as reported, add artificially engineered language and prompt injection. In the GEO lab study, keyword stuffing lowered visibility.",
+      "applies_to": "Every article. No exception.",
+      "set_aside_when": "",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google spam policies; the May 2026 change read through a news report; Bing guidelines read through a news report); study."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.seroundtable.com/google-spam-policies-apply-ai-responses-41331.html",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://www.searchenginejournal.com/bing-adds-geo-to-official-guidelines-expands-ai-abuse-definitions/568442/",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://arxiv.org/html/2311.09735v3",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "spm-2",
+      "category": "policy",
+      "acted_by": "planner",
+      "tier": "must",
+      "person_input": "",
+      "title": "One strong article instead of several near-duplicates",
+      "body": "Do not plan separate articles for small variations of one query. Tell the editor when a brief overlaps an existing post.",
+      "why": "Google's scaled content abuse policy covers many low-value pages regardless of how they are made, and its AI features guidance says pages made mainly to target fan-out variations can violate it.",
+      "applies_to": "Brief review and topic planning.",
+      "set_aside_when": "",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "exp-2",
+      "category": "trust",
+      "acted_by": "publisher",
+      "tier": "should",
+      "person_input": "",
+      "title": "Be accurate about who made the article, and how",
+      "body": "Show a real byline where readers expect one, linked to an author or About page. Say that AI helped where readers would wonder, following the site's own policy, and mark AI-generated images in their metadata.",
+      "why": "Google asks who created the content and whether that is clear, suggests disclosing automation where readers might wonder, and recommends metadata for AI-generated images.",
+      "applies_to": "Every article, as far as the site shows authors.",
+      "set_aside_when": "Sites that publish under the brand by policy. Google frames disclosure as a suggestion.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "img-1",
+      "category": "images",
+      "acted_by": "publisher",
+      "tier": "should",
+      "person_input": "",
+      "title": "Use images that add information, placed near the related text",
+      "body": "Use an image that shows something the text describes, next to that text, with a caption where it helps. Keep the answer itself in the text, not only in an image, a PDF or a collapsed section.",
+      "why": "Google uses nearby text and captions to understand images, and its AI features guidance recommends relevant, high-quality images. Microsoft says AI systems may not read expandable content and that HTML text is clearer to them than PDFs or images. Google's spam policies accept accordions and tabs, so this is not about penalties.",
+      "applies_to": "Articles where an image helps.",
+      "set_aside_when": "Leave out stock images that carry no information. Extra detail can sit in a collapsed section.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented (Google for images, Microsoft for visible text)."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/google-images",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "img-2",
+      "category": "images",
+      "acted_by": "publisher",
+      "tier": "should",
+      "person_input": "",
+      "title": "Write alt text that describes the image in context",
+      "body": "Say what the image shows and why it is there, without a list of keywords. Give the file a short, descriptive name.",
+      "why": "Google calls alt text the most important image metadata, warns that stuffing it is spam, and recommends descriptive file names.",
+      "applies_to": "Every informative image.",
+      "set_aside_when": "",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/google-images",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "sd-1",
+      "category": "structured_data",
+      "acted_by": "publisher",
+      "tier": "should",
+      "person_input": "",
+      "title": "Use Article markup that matches the page",
+      "body": "Mark up headline, author (name and URL), publication date, update date and main images. Every value must match what readers see on the page.",
+      "why": "Google documents these Article properties and says not to mark up content readers cannot see. A manual action for structured data removes rich results and does not affect web ranking. Google says AI features need no special markup.",
+      "applies_to": "Every article, in the publishing step.",
+      "set_aside_when": "When the publishing platform already emits the markup.",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/article",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "key": "frs-1",
+      "category": "freshness",
+      "acted_by": "publisher",
+      "tier": "should",
+      "person_input": "",
+      "title": "Show honest dates, and refresh by improving",
+      "body": "Show the publication date, and an \"updated\" date only after a substantial change, the same as in the markup. When refreshing a post, correct what is outdated and remove what no longer holds instead of adding bulk. Redirect the old address when a post is merged or moved.",
+      "why": "Google recommends visible, labelled, consistent dates. It lists changing dates, or adding and removing content, to seem fresh as a warning sign, and recommends redirects to consolidate duplicate pages.",
+      "applies_to": "Every article.",
+      "set_aside_when": "",
+      "evidence_level": "documented",
+      "evidence": {
+        "note": "Documented."
+      },
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/publication-dates",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    }
+  ],
+  "not_enforced": [
+    {
+      "claim": "Keyword density targets",
+      "why": "Google says to vary wording naturally and treats excessive repetition as spam; no density figure exists in its guidance.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Minimum or maximum word counts",
+      "why": "Google: no preferred word count, and writing to one is a warning sign.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Exact heading counts or strict heading order",
+      "why": "Google says heading order does not matter to Search and there is no ideal number of headings.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Fixed numbers of internal or external links",
+      "why": "Google: no ideal number of links per page.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Character limits for titles and meta descriptions",
+      "why": "Google sets no length limit for either; results are truncated to fit the device. Keep them concise, but do not cut to a character count.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/title-link",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/snippet",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Keywords in the URL slug",
+      "why": "Google says keywords in the domain or URL path have hardly any effect beyond breadcrumbs. Readable slugs help readers; that is enough.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "llms.txt or AI-specific markup",
+      "why": "Google says these are not needed and Google Search ignores them.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Chunking or rewriting articles specially for AI",
+      "why": "Google says content does not need to be split into small pieces or rewritten for AI systems.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "FAQ schema to get FAQ rich results in Google",
+      "why": "Google stopped showing FAQ rich results on 7 May 2026. Whether other engines use the markup is unverified.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/faqpage",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Structured data as a ranking or AI-inclusion lever",
+      "why": "Google: not required for AI features, no special schema, and markup does not guarantee a rich result.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/appearance/ai-features",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "An \"authoritative\" or persuasive tone to win AI citations",
+      "why": "In the GEO study, the authoritative-tone method gave no significant overall improvement.",
+      "sources": [
+        {
+          "url": "https://arxiv.org/html/2311.09735v3",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "E-E-A-T as a score to hit",
+      "why": "Google says E-E-A-T is not a ranking factor and content need not demonstrate every element. The trust rules cover what is useful.",
+      "sources": [
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "\"Must rank top 10 to be cited in AI Overviews.\"",
+      "why": "An industry study found most AI Overview citations did not rank top 10 for the same query (methodology caveats apply).",
+      "sources": [
+        {
+          "url": "https://ahrefs.com/blog/ai-overview-citations-top-10/",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "claim": "Faking or bumping dates for freshness",
+      "why": "Some studies show AI rerankers favour recent dates, but Google lists changing dates without substantive change as a warning sign. Do not \"enforce freshness\" by date edits.",
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2509.11353",
+          "title": "",
+          "accessed": "2026-12-21"
+        },
+        {
+          "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+          "title": "",
+          "accessed": "2026-12-21"
+        }
+      ]
+    }
+  ]
+}

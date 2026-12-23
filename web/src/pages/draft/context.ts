@@ -1,0 +1,56 @@
+import { createContext, type RefObject, useContext } from "react";
+import type { ArticleDetail } from "./api.js";
+import type { ArticleEditorHandle, CaretContext } from "./editor/ArticleEditor.js";
+import type { DraftFields } from "./localCopy.js";
+
+/** Where the Images tab should land: an image that needs attention (alt text first). */
+export type ImageFocus = {
+  imageId: string | null;
+  slot: string;
+  src: string | null;
+  /** Changes on every request, so asking for the same image twice still scrolls. */
+  nonce: number;
+};
+
+export type RewritePrefill = { sectionKey: string | null; instruction?: string } | null;
+
+export type DraftContextValue = {
+  detail: ArticleDetail;
+  articleId: string;
+  /** The article revision this editor last saved on (newer than detail after a save). */
+  revision: () => number;
+  editable: boolean;
+  /** True when the text has unsaved changes. */
+  dirty: boolean;
+  editor: RefObject<ArticleEditorHandle | null>;
+  fields: DraftFields;
+  setFields: (patch: Partial<DraftFields>) => void;
+  /** Saves pending changes. Shows a message and resolves false when that failed. */
+  ensureSaved: () => Promise<boolean>;
+  /** Reloads the article from the server into a fresh editor, keeping the caret's place. */
+  reload: () => Promise<void>;
+  caret: () => CaretContext | null;
+  /** Section key the caret is in, or null. */
+  currentSection: string | null;
+  /** Scrolls to a section (and quote) and highlights it. */
+  reveal: (sectionKey: string, quote?: string) => void;
+  openRewrite: (prefill: RewritePrefill) => void;
+  rewritePrefill: RewritePrefill;
+  imageFocus: ImageFocus | null;
+  /** Opens the Images tab, at one image when given. */
+  showImages: (target: Omit<ImageFocus, "nonce"> | null) => void;
+  /** Current editor HTML (unsaved edits included). */
+  html: () => string;
+  /** Selected text in the article, when the selection sits inside one section. */
+  selectedQuote: () => string | null;
+  /** True when the narrow overlay panel should close after jumping to the text. */
+  closePanelIfOverlay: () => void;
+};
+
+export const DraftContext = createContext<DraftContextValue | null>(null);
+
+export function useDraft(): DraftContextValue {
+  const v = useContext(DraftContext);
+  if (!v) throw new Error("useDraft outside DraftContext");
+  return v;
+}

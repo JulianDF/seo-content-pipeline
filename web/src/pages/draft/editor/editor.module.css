@@ -1,0 +1,157 @@
+/* The article body editor. Typography comes from <ContentScope prose>; this adds editing only. */
+
+.mount {
+  position: relative;
+}
+
+/* ProseMirror's required base rules (from prosemirror-view/style/prosemirror.css). */
+.prosemirror {
+  position: relative;
+  word-wrap: break-word;
+  white-space: break-spaces;
+  -webkit-font-variant-ligatures: none;
+  min-block-size: 12rem;
+  outline: none;
+  caret-color: var(--color-accent-text);
+  border-radius: var(--radius-sm);
+}
+.prosemirror:focus-visible {
+  outline: var(--focus-width) dashed var(--color-rule-strong);
+  outline-offset: var(--space-3);
+}
+.prosemirror > * + * {
+  margin-block-start: 1em;
+}
+.prosemirror pre {
+  white-space: pre-wrap;
+}
+.prosemirror li {
+  position: relative;
+}
+.prosemirror li > p {
+  margin: 0;
+}
+.prosemirror :global(.ProseMirror-hideselection) *::selection {
+  background: transparent;
+}
+.prosemirror:global(.ProseMirror-hideselection) {
+  caret-color: transparent;
+}
+.prosemirror [draggable][contenteditable="false"] {
+  user-select: text;
+}
+.prosemirror :global(.ProseMirror-selectednode) {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+.prosemirror li:global(.ProseMirror-selectednode) {
+  outline: none;
+}
+.prosemirror li:global(.ProseMirror-selectednode)::after {
+  content: "";
+  position: absolute;
+  inset-block: -2px;
+  inset-inline: -32px -2px;
+  border: 2px solid var(--color-focus);
+  pointer-events: none;
+}
+.prosemirror img:global(.ProseMirror-separator) {
+  display: inline;
+  border: none;
+  margin: 0;
+}
+.prosemirror img {
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-sm);
+}
+.prosemirror a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.prosemirror table {
+  table-layout: fixed;
+  overflow: hidden;
+}
+.prosemirror :is(td, th) {
+  vertical-align: top;
+  position: relative;
+  min-inline-size: 4em;
+}
+.prosemirror :is(td, th) > p {
+  margin: 0;
+}
+.prosemirror th {
+  font-weight: var(--weight-semibold);
+}
+.prosemirror :global(.selectedCell)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-selection);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.prosemirror hr {
+  border: 0;
+  border-block-start: var(--rule-width) solid var(--color-rule-strong);
+}
+
+.placeholder::before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  block-size: 0;
+  color: var(--color-ink-faint);
+  pointer-events: none;
+}
+
+/* A section the editor was sent to from a check or a comment. Not colour alone: a bar too. */
+.highlightSection {
+  background: var(--color-accent-subtle);
+  border-inline-start: 3px solid var(--color-accent);
+  padding-inline-start: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-2) - 3px);
+}
+.highlightQuote {
+  background: var(--color-mark);
+  text-decoration: underline wavy var(--color-warning-dot);
+  text-underline-offset: 0.2em;
+}
+
+/* Formatting toolbar. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.toolbar > .blockSelect {
+  inline-size: 9.5rem;
+  flex: 0 0 auto;
+}
+.sep {
+  inline-size: var(--rule-width);
+  block-size: var(--space-5);
+  background: var(--color-rule);
+  margin-inline: var(--space-1);
+}
+.popover {
+  inline-size: min(22rem, 90vw);
+}
+.popoverForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.popoverActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ContentScope's prose rhythm targets direct children; the editor adds one wrapper level. */
+.prosemirror > * + * {
+  margin-block-start: 1em;
+}

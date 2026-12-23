@@ -1,0 +1,84 @@
+/* Shared look for text-like controls. Textarea and Select import these rules by composition. */
+.box {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--size-control-md);
+  inline-size: 100%;
+  border: var(--rule-width) solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  transition: border-color var(--duration-base) var(--ease-standard);
+}
+.box:hover {
+  border-color: var(--color-control-border-hover);
+}
+.box:focus-within {
+  border-color: var(--color-focus);
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: -1px;
+}
+.box:has(input:disabled) {
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+  cursor: not-allowed;
+}
+.box:has([aria-invalid="true"]) {
+  border-color: var(--color-danger);
+}
+.box:has([aria-invalid="true"]):focus-within {
+  outline-color: var(--color-danger);
+}
+.input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 100%;
+  min-block-size: calc(var(--size-control-md) - 2px);
+  padding-block: 0;
+  padding-inline: var(--space-3);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+.input:focus-visible {
+  outline: none;
+}
+.input::placeholder {
+  color: var(--color-ink-faint);
+  opacity: 1;
+}
+.input:disabled {
+  cursor: not-allowed;
+}
+[data-mono] .input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.affix {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--space-3);
+  color: var(--color-ink-faint);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.affix:first-child {
+  padding-inline-end: 0;
+}
+.affix:last-child {
+  padding-inline-start: 0;
+  padding-inline-end: var(--space-1);
+}
+.affix svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.sm {
+  min-block-size: var(--size-control-sm);
+}
+.sm .input {
+  min-block-size: calc(var(--size-control-sm) - 2px);
+  font-size: var(--text-sm);
+  padding-inline: var(--space-2);
+}

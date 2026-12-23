@@ -1,0 +1,177 @@
+[
+  {
+    "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+    "title": "Google: Creating helpful, reliable, people-first content",
+    "type": "page",
+    "authority": "official",
+    "categories": ["intent", "depth", "trust", "sourcing", "freshness"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/essentials/spam-policies",
+    "title": "Google: Spam policies for web search",
+    "type": "page",
+    "authority": "official",
+    "categories": ["policy", "links", "depth"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/ai-features",
+    "title": "Google: Optimizing for generative AI features",
+    "type": "page",
+    "authority": "official",
+    "categories": ["geo", "intent", "structure", "images", "structured_data", "policy"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content",
+    "title": "Google: Using generative AI content",
+    "type": "page",
+    "authority": "official",
+    "categories": ["policy", "trust", "sourcing"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+    "title": "Google: SEO starter guide",
+    "type": "page",
+    "authority": "official",
+    "categories": ["structure", "meta", "links", "depth", "freshness", "images"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/title-link",
+    "title": "Google: Title links",
+    "type": "page",
+    "authority": "official",
+    "categories": ["meta"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/snippet",
+    "title": "Google: Snippets and meta descriptions",
+    "type": "page",
+    "authority": "official",
+    "categories": ["meta"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+    "title": "Google: Link best practices",
+    "type": "page",
+    "authority": "official",
+    "categories": ["links", "sourcing"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/crawling-indexing/qualify-outbound-links",
+    "title": "Google: Qualify outbound links",
+    "type": "page",
+    "authority": "official",
+    "categories": ["links"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/google-images",
+    "title": "Google: Image SEO best practices",
+    "type": "page",
+    "authority": "official",
+    "categories": ["images"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/structured-data/article",
+    "title": "Google: Article structured data",
+    "type": "page",
+    "authority": "official",
+    "categories": ["structured_data"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+    "title": "Google: General structured data guidelines",
+    "type": "page",
+    "authority": "official",
+    "categories": ["structured_data"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/publication-dates",
+    "title": "Google: Byline dates",
+    "type": "page",
+    "authority": "official",
+    "categories": ["freshness"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/appearance/ranking-systems-guide",
+    "title": "Google: Guide to ranking systems",
+    "type": "page",
+    "authority": "official",
+    "categories": ["depth", "freshness", "policy"]
+  },
+  {
+    "url": "https://developers.google.com/search/docs/specialty/ecommerce/write-high-quality-reviews",
+    "title": "Google: Write high quality reviews",
+    "type": "page",
+    "authority": "official",
+    "categories": ["links", "trust", "depth"]
+  },
+  {
+    "url": "https://www.google.com/search/howsearchworks/how-search-works/ranking-results/",
+    "title": "Google: How ranking results works",
+    "type": "page",
+    "authority": "official",
+    "categories": ["intent"]
+  },
+  {
+    "url": "https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers",
+    "title": "Microsoft: Optimizing content for AI search answers",
+    "type": "page",
+    "authority": "official",
+    "categories": ["geo", "structure", "meta"]
+  },
+  {
+    "url": "https://blogs.bing.com/search/May-2026/Evolving-role-of-the-index-From-ranking-pages-to-supporting-answers",
+    "title": "Bing: From ranking pages to supporting answers",
+    "type": "page",
+    "authority": "official",
+    "categories": ["geo", "sourcing", "freshness"]
+  },
+  {
+    "url": "https://developers.openai.com/api/docs/bots",
+    "title": "OpenAI: Crawlers and ChatGPT search",
+    "type": "page",
+    "authority": "official",
+    "categories": ["geo", "other"]
+  },
+  {
+    "url": "https://feeds.feedburner.com/blogspot/amDG",
+    "title": "Google Search Central blog",
+    "type": "feed",
+    "authority": "official",
+    "categories": ["policy", "geo", "meta", "structured_data", "other"]
+  },
+  {
+    "url": "https://blogs.bing.com/webmaster/feed/",
+    "title": "Bing Webmaster blog",
+    "type": "feed",
+    "authority": "official",
+    "categories": ["geo", "policy", "freshness", "other"]
+  },
+  {
+    "url": "https://ahrefs.com/blog/feed/",
+    "title": "Ahrefs blog",
+    "type": "feed",
+    "authority": "geo",
+    "categories": ["geo", "intent"]
+  },
+  {
+    "url": "https://www.seerinteractive.com/insights/rss.xml",
+    "title": "Seer Interactive insights",
+    "type": "feed",
+    "authority": "geo",
+    "categories": ["geo", "structure"]
+  },
+  {
+    "url": "https://www.growth-memo.com/feed",
+    "title": "Growth Memo (Kevin Indig)",
+    "type": "feed",
+    "authority": "geo",
+    "categories": ["geo", "freshness"]
+  },
+  {
+    "url": "https://export.arxiv.org/api/query?search_query=all:%22generative+engine+optimization%22&sortBy=submittedDate&sortOrder=descending&max_results=20",
+    "title": "arXiv: generative engine optimization",
+    "type": "feed",
+    "authority": "geo",
+    "categories": ["geo"]
+  }
+]

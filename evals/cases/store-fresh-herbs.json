@@ -1,0 +1,32 @@
+{
+  "id": "store-fresh-herbs",
+  "title": "How to keep fresh herbs longer",
+  "target_keyword": "store fresh herbs",
+  "secondary_keywords": ["keep basil fresh", "freeze herbs"],
+  "intent": "informational",
+  "language": "en",
+  "target_words": 650,
+  "site": {
+    "name": "Weeknight Kitchen",
+    "url": "https://weeknight-kitchen.example.com",
+    "audience": "Home cooks who shop once a week.",
+    "voice": "Warm and concise. Practical tips first, background second."
+  },
+  "sources": [
+    {
+      "url": "https://food-storage.example.org/herbs",
+      "title": "Soft and hard herbs",
+      "excerpt": "Soft herbs such as parsley, coriander and basil have tender stems. Most keep best trimmed and stood in a glass of water, like flowers. Basil prefers room temperature; parsley and coriander can go in the fridge with a loose bag over the leaves. Hard herbs such as rosemary and thyme keep well wrapped in a slightly damp paper towel in the fridge."
+    },
+    {
+      "url": "https://food-safety.example.gov/freezing",
+      "title": "Freezing fresh produce",
+      "excerpt": "Chopped herbs can be frozen in ice cube trays covered with water or oil, then stored in a sealed bag. Frozen herbs lose their texture, so they suit cooked dishes better than garnishes."
+    },
+    {
+      "url": "https://food-storage.example.org/moisture",
+      "title": "Moisture and spoilage",
+      "excerpt": "Leaves that stay wet spoil faster. Dry herbs gently after washing, or wash them just before use."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+.center {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: var(--space-5);
+  color: var(--color-ink-muted);
+}

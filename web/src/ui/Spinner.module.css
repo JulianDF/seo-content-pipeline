@@ -1,0 +1,28 @@
+.spinner {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  border-radius: var(--radius-full);
+  border: 0.14em solid color-mix(in oklab, currentColor 22%, transparent);
+  border-block-start-color: currentColor;
+  animation: spin 800ms linear infinite;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+}
+.sm {
+  font-size: 0.875rem;
+}
+.md {
+  font-size: 1.125rem;
+}
+.lg {
+  font-size: 1.75rem;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.wrap {
+  display: inline-flex;
+}

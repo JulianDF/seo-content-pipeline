@@ -1,0 +1,202 @@
+.sectionPage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+.sectionHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sectionTitle {
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  font-weight: var(--weight-semibold);
+}
+.lede {
+  max-inline-size: var(--measure-ui);
+  color: var(--color-ink-muted);
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block-start: var(--space-5);
+  border-block-start: var(--rule-width) solid var(--color-rule);
+  min-inline-size: 0;
+}
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.groupTitle {
+  font-size: var(--text-lg);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-semibold);
+}
+.groupDescription {
+  max-inline-size: var(--measure-ui);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-inline-size: var(--measure-ui);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-inline-size: var(--measure-ui);
+}
+.tagList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.tags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.tagAdd {
+  display: flex;
+  gap: var(--space-2);
+}
+.tagAdd > :first-child {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.secret {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.secretRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.masked textarea {
+  -webkit-text-security: disc;
+}
+.jobRunner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.jobBody {
+  inline-size: 100%;
+  max-inline-size: var(--measure-ui);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.inlineResult {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.plainFieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.twoCol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4);
+}
+.formWide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-inline-size: 44rem;
+}
+.rowList {
+  display: flex;
+  flex-direction: column;
+}
+.disclosure {
+  max-inline-size: var(--measure-ui);
+  border: var(--rule-width) solid var(--color-rule);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.disclosure > summary {
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+  border-radius: var(--radius-md);
+}
+.disclosure > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.disclosureBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.checkList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.subgroup {
+  margin-block-start: var(--space-3);
+}

@@ -1,0 +1,122 @@
+.change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
+  border-block-start: var(--rule-width) solid var(--color-rule);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+.ordinal {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ruleTitle {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  font-weight: var(--weight-semibold);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-inline-size: var(--measure-prose);
+}
+.ruleText {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  line-height: var(--leading-prose);
+  overflow-wrap: anywhere;
+}
+.retiring {
+  color: var(--color-ink-muted);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+.factText {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.was {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+.rationale {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-lg);
+  max-inline-size: var(--measure-prose);
+  overflow-wrap: anywhere;
+}
+.diff {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  line-height: var(--leading-prose);
+}
+.decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-block-start: var(--space-2);
+}
+.toggles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.toggles legend {
+  padding: 0;
+}
+.toggle[aria-pressed="true"] {
+  background: var(--color-accent-subtle-strong);
+  border-color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+.reject[aria-pressed="true"] {
+  background: var(--color-danger-subtle);
+  border-color: var(--color-danger);
+}
+.decided {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.reason {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--space-2);
+}
+.reasonField {
+  max-inline-size: 32rem;
+}

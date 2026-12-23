@@ -1,0 +1,32 @@
+{
+  "id": "es-ahorrar-agua",
+  "title": "Cómo ahorrar agua en casa sin complicaciones",
+  "target_keyword": "ahorrar agua en casa",
+  "secondary_keywords": ["consumo de agua", "fugas de agua"],
+  "intent": "informational",
+  "language": "es",
+  "target_words": 700,
+  "site": {
+    "name": "Casa Práctica",
+    "url": "https://casa-practica.example.com",
+    "audience": "Familias que quieren reducir sus facturas con cambios sencillos.",
+    "voice": "Claro y cercano, tuteando al lector. Sin exageraciones."
+  },
+  "sources": [
+    {
+      "url": "https://water-agency.example.gov/leaks",
+      "title": "Detecting household leaks",
+      "excerpt": "A dripping tap or a running toilet can waste a large amount of water over a year. To check for a toilet leak, add a few drops of food colouring to the cistern and wait without flushing; if colour appears in the bowl, the flapper is leaking."
+    },
+    {
+      "url": "https://water-agency.example.gov/fixtures",
+      "title": "Efficient fixtures",
+      "excerpt": "Low-flow shower heads and tap aerators reduce the flow of water while keeping useful pressure. They are inexpensive and usually easy to fit without a plumber."
+    },
+    {
+      "url": "https://energy-saving.example.org/laundry",
+      "title": "Laundry and dishwashing",
+      "excerpt": "Running washing machines and dishwashers only with full loads uses less water per item. Modern dishwashers on an eco programme generally use less water than washing the same load by hand under a running tap."
+    }
+  ]
+}

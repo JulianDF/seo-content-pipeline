@@ -1,0 +1,1 @@
+ALTER TABLE "playbook_rules" ADD COLUMN "acted_by" text DEFAULT 'writer' NOT NULL;

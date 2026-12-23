@@ -1,0 +1,53 @@
+.sparklines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-5);
+}
+.spark {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sparkTitle {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.svg {
+  inline-size: 100%;
+  block-size: 3.5rem;
+  overflow: visible;
+}
+.bar {
+  fill: var(--color-accent);
+}
+.barZero {
+  fill: var(--color-rule-strong);
+}
+.axis {
+  stroke: var(--color-rule-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sparkNote {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-4);
+}
+.total dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.total dd {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+}

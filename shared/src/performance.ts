@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+/** How much weight a comparison can carry. Derived from impressions, see the server for thresholds. */
+export const confidenceSchema = z.enum(["low", "medium", "high"]);
+export type Confidence = z.infer<typeof confidenceSchema>;
+
+/** Body of PUT /api/performance/connection. The key may be left out to keep the stored one. */
+export const performanceConnectionInputSchema = z.object({
+  /** `https://example.com/` (URL prefix) or `sc-domain:example.com` (domain property). */
+  property: z.string().trim().min(1).max(500),
+  /** The service account key file, pasted as JSON text. */
+  service_account_json: z.string().min(1).max(20_000).optional(),
+});
+export type PerformanceConnectionInput = z.infer<typeof performanceConnectionInputSchema>;
+
+export const performanceSyncBodySchema = z.object({ full: z.boolean().optional() });
+
+export const performanceDaysSchema = z.union([z.literal("28"), z.literal("90")]).transform(Number);
+
+export const PAGE_SORTS = [
+  "clicks",
+  "impressions",
+  "ctr",
+  "position",
+  "change",
+  "title",
+  "published",
+] as const;
+export const pagesQuerySchema = z.object({
+  days: performanceDaysSchema.default(28),
+  sort: z.enum(PAGE_SORTS).default("clicks"),
+  dir: z.enum(["asc", "desc"]).default("desc"),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+
+export const wpPostParamsSchema = z.object({ wpPostId: z.uuid() });
+
+export const beforeAfterQuerySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  window: z.coerce.number().int().min(7).max(90).default(28),
+});
+
+export const EXPERIMENT_DIMENSIONS = [
+  "length_band",
+  "intent",
+  "cluster",
+  "playbook_version",
+  "revised",
+  "custom",
+] as const;
+export const experimentDimensionSchema = z.enum(EXPERIMENT_DIMENSIONS);
+export type ExperimentDimension = z.infer<typeof experimentDimensionSchema>;
+
+export const createExperimentBodySchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  dimension: experimentDimensionSchema,
+  notes: z.string().trim().max(2000).optional(),
+});
+export type CreateExperimentBody = z.infer<typeof createExperimentBodySchema>;
+
+export const experimentIdParamsSchema = z.object({ id: z.uuid() });
+
+export const EXPERIMENT_VERDICTS = ["not_enough_data", "likely_higher", "likely_lower"] as const;
+export type ExperimentVerdict = (typeof EXPERIMENT_VERDICTS)[number];
+
+/** The `confidence` field of GET /api/performance/summary: how much data the summary rests on. */
+export const performanceSummaryConfidenceSchema = confidenceSchema;

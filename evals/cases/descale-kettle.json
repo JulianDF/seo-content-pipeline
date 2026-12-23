@@ -1,0 +1,55 @@
+{
+  "id": "descale-kettle",
+  "title": "How to descale an electric kettle",
+  "target_keyword": "descale electric kettle",
+  "secondary_keywords": ["kettle limescale", "clean kettle with vinegar"],
+  "intent": "informational",
+  "language": "en",
+  "target_words": 700,
+  "site": {
+    "name": "Home Basics",
+    "url": "https://home-basics.example.com",
+    "audience": "People who look after a home on a budget and want quick, safe instructions.",
+    "voice": "Plain and practical. Short sentences. Second person. No jokes, no hype.",
+    "voice_attributes": {
+      "grammatical_person": "second",
+      "unit_system": "metric",
+      "unit_order": "single_system",
+      "formality": "neutral",
+      "paragraph_sentences": 2,
+      "source_reference": "rarely"
+    },
+    "posts": [
+      {
+        "url": "https://home-basics.example.com/clean-coffee-machine",
+        "title": "How to clean a coffee machine"
+      },
+      {
+        "url": "https://home-basics.example.com/hard-water-at-home",
+        "title": "Hard water at home: what it does"
+      },
+      {
+        "url": "https://home-basics.example.com/budget-cleaning-kit",
+        "title": "A budget cleaning kit"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://water-quality.example.org/hard-water",
+      "title": "What hard water leaves behind",
+      "excerpt": "Hard water contains dissolved calcium and magnesium. When it is heated, these minerals form a white or tan crust known as limescale. Limescale is not a health hazard, but a thick layer makes a heating element less efficient and can leave flakes in drinks."
+    },
+    {
+      "url": "https://appliance-care.example.net/kettles",
+      "title": "Caring for small kitchen appliances",
+      "excerpt": "Always unplug a kettle and let it cool before cleaning. Do not immerse the base in water. Check the manufacturer's instructions before using any cleaning product, and rinse the kettle and boil fresh water once or twice after descaling to remove any taste."
+    },
+    {
+      "url": "https://home-chem.example.org/acids",
+      "title": "Household acids for cleaning",
+      "excerpt": "Mild acids such as white vinegar and citric acid dissolve limescale. A common mix is equal parts white vinegar and water, left to stand for about an hour. Citric acid powder dissolved in water works the same way and leaves less smell. Never mix acids with bleach."
+    }
+  ],
+  "writer_notes": "Link the hard water post. Include a safety warning about unplugging the kettle before cleaning, and end with a short list of the steps."
+}

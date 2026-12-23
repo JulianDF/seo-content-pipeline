@@ -1,0 +1,6 @@
+# Local development and tests: publishes Postgres on loopback only.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+services:
+  db:
+    ports:
+      - "127.0.0.1:54329:5432"

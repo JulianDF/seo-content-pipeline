@@ -1,0 +1,32 @@
+{
+  "id": "bike-tyre-pressure",
+  "title": "What tyre pressure should my bike have?",
+  "target_keyword": "bike tyre pressure",
+  "secondary_keywords": ["psi for bike tyres", "check tyre pressure"],
+  "intent": "informational",
+  "language": "en",
+  "target_words": 700,
+  "site": {
+    "name": "City Cycling Notes",
+    "url": "https://city-cycling.example.com",
+    "audience": "Commuters who ride a few times a week and do basic maintenance themselves.",
+    "voice": "Direct and calm. Use metric and imperial units side by side."
+  },
+  "sources": [
+    {
+      "url": "https://cycling-standards.example.org/tyres",
+      "title": "Reading the tyre sidewall",
+      "excerpt": "Every bicycle tyre has a minimum and maximum pressure printed on its sidewall, usually in both PSI and bar. Riding below the minimum increases the risk of pinch punctures; riding above the maximum can damage the tyre or rim."
+    },
+    {
+      "url": "https://bike-workshop.example.net/pressure",
+      "title": "Choosing a pressure within the range",
+      "excerpt": "Heavier riders and smooth roads suit the upper part of the range. Lighter riders, wet roads and rough surfaces suit lower pressures, which give more grip and comfort. Wider tyres generally run at lower pressures than narrow ones."
+    },
+    {
+      "url": "https://bike-workshop.example.net/checking",
+      "title": "How often to check",
+      "excerpt": "Tyres lose air slowly even without a puncture. Check pressure with a gauge or a pump with a gauge about once a week. Squeezing the tyre by hand is not a reliable measure."
+    }
+  ]
+}

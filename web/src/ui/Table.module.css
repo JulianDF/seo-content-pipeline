@@ -1,0 +1,199 @@
+.wrap {
+  position: relative;
+  inline-size: 100%;
+  overflow-x: auto;
+  /* Columns marked priority "low" collapse by the table's own width, not the viewport's. */
+  container-type: inline-size;
+  container-name: table;
+}
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+.caption {
+  padding-block-end: var(--space-3);
+  text-align: start;
+  font-weight: var(--weight-semibold);
+}
+.th {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  border-block-end: var(--rule-width) solid var(--color-rule-strong);
+  text-align: start;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+.th[data-align="end"],
+.td[data-align="end"] {
+  text-align: end;
+}
+.w-min {
+  inline-size: 1%;
+}
+.w-wide {
+  inline-size: 40%;
+}
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  margin-inline: calc(var(--space-1) * -1);
+  padding-inline: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.sortButton:hover {
+  color: var(--color-ink);
+}
+.sortIcon {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  color: var(--color-ink);
+}
+.sortIdle {
+  color: var(--color-ink-faint);
+}
+.row {
+  position: relative;
+  border-block-end: var(--rule-width) solid var(--color-rule);
+  transition: background-color var(--duration-base) var(--ease-standard);
+}
+.row:hover {
+  background: var(--color-hover);
+}
+.td {
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  vertical-align: middle;
+  text-align: start;
+}
+[data-density="compact"] .td {
+  padding-block: var(--space-1);
+}
+.th:first-child,
+.td:first-child {
+  padding-inline-start: var(--space-2);
+}
+.emptyCell {
+  padding: 0;
+}
+.rowButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-align: start;
+}
+.rowButton:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+/* The first-column button stretches over the row for mouse users. */
+.rowButton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.rowButton:focus-visible {
+  outline: none;
+}
+.rowButton:focus-visible::after {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.clickable:hover {
+  cursor: pointer;
+}
+.actions {
+  position: relative;
+  z-index: 1;
+  white-space: nowrap;
+}
+
+/* ---- Responsive column priority ---- */
+.toggleCell,
+.detailRow {
+  display: none;
+}
+.detailRow {
+  border-block-end: var(--rule-width) solid var(--color-rule);
+}
+.detailCell {
+  padding: 0 var(--space-3) var(--space-3) var(--space-2);
+}
+.detailList {
+  /* Zero own width, full cell width: the detail never makes the table wider than its rows. */
+  inline-size: 0;
+  min-inline-size: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.detailItem dt {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-muted);
+}
+.detailItem dd {
+  margin: 0;
+}
+.expandButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+.expandButton:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+.expandIcon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+.expandButton[aria-expanded="true"] .expandIcon {
+  transform: rotate(180deg);
+}
+@container table (max-width: 44rem) {
+  .th {
+    white-space: normal;
+  }
+  .th,
+  .td {
+    padding-inline: var(--space-2);
+  }
+  .low {
+    display: none;
+  }
+  .toggleCell {
+    display: table-cell;
+    padding-inline: var(--space-1);
+  }
+  .detailRow:not([hidden]) {
+    display: table-row;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .expandIcon {
+    transition: none;
+  }
+}

@@ -1,0 +1,178 @@
+/* Grid replica: the textarea and a hidden copy of its text share one grid cell, so the cell
+   (and the textarea stretched into it) is as tall as the text. */
+.box {
+  --rows-min: 3;
+  --rows-max: none;
+  --pad-block: var(--space-2);
+  --line: var(--leading-md);
+  display: grid;
+  inline-size: 100%;
+  border: var(--rule-width) solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  transition: border-color var(--duration-base) var(--ease-standard);
+  min-block-size: calc(var(--rows-min) * var(--line) + 2 * var(--pad-block));
+  max-block-size: var(--rows-max);
+  overflow-y: auto;
+}
+.box::after,
+.textarea {
+  grid-area: 1 / 1;
+  padding-block: var(--pad-block);
+  padding-inline: var(--space-3);
+  border: 0;
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: var(--line);
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.box::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+  pointer-events: none;
+}
+.textarea {
+  min-inline-size: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+}
+.textarea:focus-visible {
+  outline: none;
+}
+.textarea::placeholder {
+  color: var(--color-ink-faint);
+  opacity: 1;
+}
+.textarea:disabled {
+  cursor: not-allowed;
+}
+.box:hover {
+  border-color: var(--color-control-border-hover);
+}
+.box:focus-within {
+  border-color: var(--color-focus);
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: -1px;
+}
+.box:has(textarea:disabled) {
+  background: var(--color-sunken);
+  color: var(--color-ink-muted);
+  cursor: not-allowed;
+}
+.box:has([aria-invalid="true"]) {
+  border-color: var(--color-danger);
+}
+.box:has([aria-invalid="true"]):focus-within {
+  outline-color: var(--color-danger);
+}
+.box[data-mono] {
+  --line: var(--leading-sm);
+}
+.box[data-mono] .textarea,
+.box[data-mono]::after {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.box[data-min="1"] {
+  --rows-min: 1;
+}
+.box[data-min="2"] {
+  --rows-min: 2;
+}
+.box[data-min="3"] {
+  --rows-min: 3;
+}
+.box[data-min="4"] {
+  --rows-min: 4;
+}
+.box[data-min="5"] {
+  --rows-min: 5;
+}
+.box[data-min="6"] {
+  --rows-min: 6;
+}
+.box[data-min="8"] {
+  --rows-min: 8;
+}
+.box[data-min="10"] {
+  --rows-min: 10;
+}
+.box[data-min="12"] {
+  --rows-min: 12;
+}
+.box[data-min="16"] {
+  --rows-min: 16;
+}
+.box[data-min="20"] {
+  --rows-min: 20;
+}
+.box[data-max] {
+  --rows-max: calc(var(--rows-cap) * var(--line) + 2 * var(--pad-block));
+}
+.box[data-max="1"] {
+  --rows-cap: 1;
+}
+.box[data-max="2"] {
+  --rows-cap: 2;
+}
+.box[data-max="3"] {
+  --rows-cap: 3;
+}
+.box[data-max="4"] {
+  --rows-cap: 4;
+}
+.box[data-max="5"] {
+  --rows-cap: 5;
+}
+.box[data-max="6"] {
+  --rows-cap: 6;
+}
+.box[data-max="8"] {
+  --rows-cap: 8;
+}
+.box[data-max="10"] {
+  --rows-cap: 10;
+}
+.box[data-max="12"] {
+  --rows-cap: 12;
+}
+.box[data-max="16"] {
+  --rows-cap: 16;
+}
+.box[data-max="20"] {
+  --rows-cap: 20;
+}
+
+@supports (field-sizing: content) {
+  .box {
+    display: block;
+    min-block-size: 0;
+    max-block-size: none;
+    overflow: visible;
+  }
+  .box::after {
+    display: none;
+  }
+  .textarea {
+    field-sizing: content;
+    inline-size: 100%;
+    display: block;
+    overflow-y: auto;
+    min-block-size: calc(var(--rows-min) * var(--line) + 2 * var(--pad-block));
+    max-block-size: var(--rows-max);
+  }
+}
+
+.count {
+  color: var(--color-ink-faint);
+}
+.count[data-over] {
+  color: var(--color-danger);
+  font-weight: var(--weight-medium);
+}

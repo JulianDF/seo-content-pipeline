@@ -1,0 +1,80 @@
+.root {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-inline-size: var(--measure-ui);
+  cursor: pointer;
+}
+.root:has(input:disabled) {
+  cursor: not-allowed;
+  color: var(--color-ink-muted);
+}
+.input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0.125rem 0 0;
+  border: var(--rule-width) solid var(--color-control-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: inherit;
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
+}
+.input::before {
+  content: "";
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  background: var(--color-accent-on);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  scale: 0;
+  transition: scale var(--duration-base) var(--ease-standard);
+}
+.input:hover:not(:disabled) {
+  border-color: var(--color-control-border-hover);
+}
+.input:checked,
+.input:indeterminate {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.input:checked::before,
+.input:indeterminate::before {
+  scale: 1;
+}
+.input:indeterminate::before {
+  clip-path: polygon(0 38%, 100% 38%, 100% 62%, 0 62%);
+}
+.input:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.input:disabled {
+  background: var(--color-sunken);
+  border-color: var(--color-rule-strong);
+}
+.input:disabled:checked,
+.input:disabled:indeterminate {
+  background: var(--color-ink-faint);
+  border-color: var(--color-ink-faint);
+}
+.input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+.text {
+  display: flex;
+  flex-direction: column;
+}
+.label {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+.description {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+}

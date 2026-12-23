@@ -1,0 +1,119 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  border-block-end: var(--rule-width) solid var(--color-rule);
+  transition: background-color var(--duration-base) var(--ease-standard);
+}
+.row:hover {
+  background: var(--color-hover);
+}
+.main {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.heading {
+  margin: 0;
+  font: inherit;
+}
+.link {
+  display: block;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.link:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+/* The whole row is the click target. The actions sit above it. */
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.link:focus-visible {
+  outline: none;
+}
+.link:focus-visible::after {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.title {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  line-height: var(--leading-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+.label {
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+}
+.keyword {
+  font-weight: var(--weight-medium);
+}
+.muted {
+  color: var(--color-ink-muted);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+.bad {
+  color: var(--color-danger);
+  font-weight: var(--weight-medium);
+}
+.error {
+  max-inline-size: 60ch;
+  overflow-wrap: anywhere;
+}
+.actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+@media (max-width: 40rem) {
+  .row {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* Detail that matters rarely, such as the playbook version the draft was written with. */
+.quiet {
+  color: var(--color-ink-faint);
+  font-size: var(--text-xs);
+}

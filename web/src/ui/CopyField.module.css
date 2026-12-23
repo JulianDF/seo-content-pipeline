@@ -1,0 +1,9 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.failed {
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}

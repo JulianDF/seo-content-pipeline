@@ -1,0 +1,72 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink);
+  text-align: start;
+  transition: background-color var(--duration-base) var(--ease-standard);
+}
+.trigger:hover,
+.trigger[data-state="open"] {
+  background: var(--color-hover);
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--radius-full);
+  border: var(--rule-width) solid var(--color-rule-strong);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  flex: none;
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  flex: 1;
+}
+.name {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.role {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-ink-muted);
+}
+.chevron {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--color-ink-faint);
+}
+.content {
+  min-inline-size: 13.5rem;
+}
+.itemIcon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--color-ink-muted);
+}
+/* Collapsed rail (tablet widths): avatar only. Matches the breakpoints in AppShell.module.css. */
+@media (min-width: 40.0625rem) and (max-width: 64rem) {
+  .who,
+  .chevron {
+    display: none;
+  }
+  .trigger {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}

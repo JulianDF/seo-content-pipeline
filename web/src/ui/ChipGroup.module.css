@@ -1,0 +1,34 @@
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--size-control-sm);
+  padding-block: 0;
+  padding-inline: var(--space-3);
+  border: var(--rule-width) solid var(--color-control-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: 1;
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
+}
+.chip:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: var(--color-control-border-hover);
+}
+.chip[data-on] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  font-weight: var(--weight-medium);
+}
+.chip:disabled {
+  opacity: 0.5;
+}

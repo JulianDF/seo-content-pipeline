@@ -1,0 +1,239 @@
+/*
+ * Design tokens. The only file that holds raw colour, type, space, radius, z-index and motion
+ * values. Components use these custom properties and never hard-code a value.
+ *
+ * Naming scheme
+ *   --brand-*                 inputs a site owner can override (brand kit). Nothing else reads raw brand values.
+ *   --color-<role>[-<variant>]  semantic colours: paper, surface, sunken, ink, rule, control, accent, status tones.
+ *   --font-<family>           serif (article text, page titles), sans (interface), mono (code, ids).
+ *   --text-<step> / --leading-<step>  type scale and matching line heights (xs, sm, md, lg, xl, 2xl, 3xl, 4xl).
+ *   --weight-<name>           regular, medium, semibold, bold.
+ *   --space-<n>               4 px based spacing scale, 1..9.
+ *   --radius-<size>           sm, md, lg, full.
+ *   --z-<layer>               stacking order for shell and floating layers.
+ *   --duration-<speed> / --ease-<name>  motion. All durations are 0 under prefers-reduced-motion.
+ *   --measure-<name>          line lengths. --size-<name> fixed component sizes.
+ *
+ * Themes
+ *   Colours use light-dark(), so a subtree follows its own `color-scheme`. The root follows the
+ *   system preference unless <html data-theme="light|dark"> is set (see theme-init.js). Any
+ *   element can force a theme with data-theme="light" or data-theme="dark" (the styleguide uses this).
+ *
+ * Contrast (WCAG 2.2 AA, checked with web/scripts/contrast.mjs)
+ *   ink, ink-muted and ink-faint pass 4.5:1 on paper, surface and sunken in both themes.
+ *   control borders and status dots pass 3:1 against paper and surface.
+ *   accent-on is computed from the accent's WCAG luminance to white or near-black (#0a0a0a), whichever
+ *   reads better. The brand kit refuses accents where neither reaches 4.5:1 (shared/src/brand.ts keeps
+ *   the same arithmetic, including the --color-accent-text derivation below).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---- Brand inputs (overridden at runtime from the brand kit) ---- */
+  --brand-accent: #2f5596;
+  /* Optional brand fonts. Leave unset to use the defaults below. */
+  /* --brand-font-serif: "Brand Serif"; --brand-font-sans: "Brand Sans"; */
+
+  /* ---- Neutral palette ---- */
+  --color-paper: light-dark(#f7f4ed, #191714);
+  --color-surface: light-dark(#fdfbf7, #211f1b);
+  --color-sunken: light-dark(#efebe2, #141210);
+  --color-ink: light-dark(#1d1a16, #ece6da);
+  --color-ink-muted: light-dark(#5a5246, #b3aa99);
+  --color-ink-faint: light-dark(#6f6658, #978e7e);
+  --color-rule: light-dark(#e2dccf, #302c26);
+  --color-rule-strong: light-dark(#cdc5b4, #423c33);
+  --color-control-border: light-dark(#8a8171, #7d7466);
+  --color-control-border-hover: light-dark(#6b6356, #9a917f);
+  --color-hover: light-dark(rgb(60 45 20 / 0.06), rgb(255 240 210 / 0.06));
+  --color-pressed: light-dark(rgb(60 45 20 / 0.11), rgb(255 240 210 / 0.11));
+  --color-backdrop: light-dark(rgb(29 26 22 / 0.32), rgb(0 0 0 / 0.55));
+  --color-selection: light-dark(#d9e1ee, #34425a);
+  --color-mark: light-dark(#f6e7b4, #5a4a1c);
+
+  /* ---- Status tones: text colour, dot colour, subtle background ---- */
+  --color-info: light-dark(#2b5a85, #93b8de);
+  --color-info-dot: light-dark(#3a6fa0, #7aa6d4);
+  --color-info-subtle: light-dark(#e6edf4, #1e2833);
+  --color-success: light-dark(#2d6636, #8cc495);
+  --color-success-dot: light-dark(#3b7d45, #6fb27a);
+  --color-success-subtle: light-dark(#e5efe3, #1c2a1e);
+  --color-warning: light-dark(#7d4e00, #e4b866);
+  --color-warning-dot: light-dark(#a36a00, #d29a32);
+  --color-warning-subtle: light-dark(#f6ecd6, #2e2615);
+  --color-danger: light-dark(#a12f26, #f0907f);
+  --color-danger-dot: light-dark(#b8392e, #e06e5c);
+  --color-danger-subtle: light-dark(#f7e4df, #33201c);
+  /* Fill for danger buttons: deep in both themes, with white text. */
+  --color-danger-fill: light-dark(#a12f26, #b03a2e);
+  --color-danger-hover: color-mix(in oklab, var(--color-danger-fill), black 14%);
+  --color-danger-on: #ffffff;
+  --color-neutral-dot: light-dark(#8a8171, #8a8171);
+
+  /* Diff marks */
+  --color-diff-insert: light-dark(#dcebd6, #213826);
+  --color-diff-insert-ink: light-dark(#1f4d28, #b5dfba);
+  --color-diff-delete: light-dark(#f4dcd7, #3d2420);
+  --color-diff-delete-ink: light-dark(#7c241d, #f3b8ad);
+
+  /* ---- Type ---- */
+  --font-serif:
+    var(--brand-font-serif, "Source Serif 4 Variable"), "Source Serif 4", "Iowan Old Style",
+    "Noto Serif", "Noto Serif Hebrew", "Noto Naskh Arabic", "Times New Roman", Georgia, serif;
+  --font-sans:
+    var(--brand-font-sans, "IBM Plex Sans Variable"), "IBM Plex Sans", system-ui, -apple-system,
+    "Segoe UI", "Noto Sans", "Noto Sans Hebrew", "Noto Sans Arabic", Arial, sans-serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-md: 0.9375rem; /* 15: interface body */
+  --text-lg: 1.1875rem; /* 19: article body */
+  --text-xl: 1.375rem; /* 22 */
+  --text-2xl: 1.625rem; /* 26 */
+  --text-3xl: 2rem; /* 32: page titles */
+  --text-4xl: 2.5rem; /* 40: article titles */
+
+  --leading-xs: 1rem;
+  --leading-sm: 1.25rem;
+  --leading-md: 1.5rem;
+  --leading-lg: 1.65;
+  --leading-xl: 1.35;
+  --leading-2xl: 1.25;
+  --leading-3xl: 1.15;
+  --leading-4xl: 1.1;
+  --leading-prose: 1.65;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --tracking-caps: 0.06em;
+  --tracking-tight: -0.012em;
+
+  --measure-prose: 68ch;
+  --measure-ui: 40rem;
+
+  /* ---- Space (4 px steps up to 16, then wider) ---- */
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+
+  /* ---- Shape ---- */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+  --radius-full: 999px;
+  --rule-width: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* Floating layers are the only things with a shadow. */
+  --shadow-float:
+    0 1px 2px light-dark(rgb(40 30 10 / 0.08), rgb(0 0 0 / 0.4)),
+    0 8px 24px light-dark(rgb(40 30 10 / 0.12), rgb(0 0 0 / 0.45));
+
+  /* ---- Sizes ---- */
+  --size-control-sm: 1.75rem; /* 28 */
+  --size-control-md: 2.25rem; /* 36 */
+  --size-control-lg: 2.75rem; /* 44 */
+  --size-rail: 15rem;
+  --size-rail-collapsed: 4rem;
+  --size-side-panel: 22rem;
+  --size-page: 72rem;
+
+  /* ---- Stacking ---- */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-rail: 20;
+  --z-drawer: 40;
+  --z-popover: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+
+  /* ---- Motion ---- */
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/*
+ * Accent derivation. Declared on :root and on any element marked data-accent-scope, so a subtree
+ * can set its own --brand-accent (the brand kit preview does) and get its own derived colours.
+ */
+:root,
+[data-accent-scope] {
+  /* ---- Accent (derived from one brand colour) ---- */
+  --color-accent: var(--brand-accent);
+  --color-accent-hover: color-mix(in oklab, var(--color-accent), light-dark(black, white) 14%);
+  --color-accent-active: color-mix(in oklab, var(--color-accent), light-dark(black, white) 24%);
+  --color-accent-subtle: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper));
+  --color-accent-subtle-strong: color-mix(in oklab, var(--color-accent) 20%, var(--color-paper));
+  /* Fallbacks for browsers without relative colour syntax. */
+  --color-accent-on: #ffffff;
+  --color-accent-text: light-dark(
+    var(--color-accent),
+    color-mix(in oklab, var(--color-accent), white 45%)
+  );
+
+  --color-focus: var(--color-accent-text);
+}
+
+/* Relative colour syntax: derive readable accent text and black-or-white text on the accent. */
+@supports (color: oklch(from red l c h)) {
+  :root,
+  [data-accent-scope] {
+    --color-accent-text: light-dark(
+      oklch(from var(--color-accent) min(l, 0.46) min(c, 0.16) h),
+      oklch(from var(--color-accent) max(l, 0.78) min(c, 0.12) h)
+    );
+  }
+}
+
+/*
+ * Text on the accent fill: white when the accent's relative luminance (computed from the linear
+ * sRGB channels, as WCAG does) is below 0.1856, near-black #0a0a0a (linear 0.00304) above it.
+ * Those two choices give the best contrast available; the brand kit rejects the thin band of
+ * accents where even the best is below 4.5:1.
+ */
+@supports (color: color(from red srgb-linear r g b)) {
+  :root,
+  [data-accent-scope] {
+    --color-accent-on: color(
+      from var(--color-accent) srgb-linear
+        clamp(0.00304, calc((0.1856 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+        clamp(0.00304, calc((0.1856 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+        clamp(0.00304, calc((0.1856 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+    );
+  }
+}
+
+:root[data-theme="light"],
+[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

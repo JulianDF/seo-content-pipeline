@@ -1,0 +1,76 @@
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: scp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scp -d scp"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    # The one place the image is built. The worker uses the same tagged image.
+    build: .
+    image: seo-content-pipeline:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &app-env
+      DATABASE_URL: postgres://scp:${POSTGRES_PASSWORD}@db:5432/scp
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      APP_PORT: 3000
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      MEDIA_DIR: /data/media
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      WORKER_POLL_MS: ${WORKER_POLL_MS:-1000}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    ports:
+      # Bound to localhost by default. Set APP_BIND=0.0.0.0 to expose the app directly,
+      # otherwise put a TLS reverse proxy in front.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => r.json()).then((j) => process.exit(j.ok && j.db ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      - media:/data/media
+
+  worker:
+    # Same image as app, built once by the app service. Never pulled from a registry.
+    image: seo-content-pipeline:local
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *app-env
+    command: ["node", "dist/worker.js"]
+    # Shutdown budget in server/src/worker.ts: 25s for running jobs plus 10s for aborted
+    # handlers to return, 35s in all. Keep this value above that sum.
+    stop_grace_period: 40s
+    volumes:
+      - media:/data/media
+
+volumes:
+  pgdata:
+  media:

@@ -1,0 +1,64 @@
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--color-ink);
+}
+.mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  flex: none;
+}
+.name {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.image {
+  max-block-size: 2rem;
+  max-inline-size: 11rem;
+  inline-size: auto;
+  object-fit: contain;
+}
+.compactImage {
+  max-inline-size: 2rem;
+}
+.pending {
+  display: inline-block;
+  block-size: 2rem;
+  inline-size: 1px;
+}
+
+/* Theme switch for the two logos. The root's data-theme (user choice) wins over the system one. */
+.forDark {
+  display: none;
+}
+:root[data-theme="dark"] .forLight {
+  display: none;
+}
+:root[data-theme="dark"] .forDark {
+  display: inline;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .forLight {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .forDark {
+    display: inline;
+  }
+}

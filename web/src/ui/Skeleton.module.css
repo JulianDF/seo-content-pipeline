@@ -1,0 +1,53 @@
+.skeleton {
+  display: block;
+  background: var(--color-sunken);
+  border-radius: var(--radius-sm);
+  animation: pulse 1.6s var(--ease-standard) infinite;
+}
+.text {
+  block-size: 0.875em;
+  min-block-size: 0.75rem;
+}
+.block {
+  block-size: 6rem;
+  border-radius: var(--radius-md);
+}
+.circle {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-full);
+}
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.lines > .skeleton:last-child {
+  inline-size: 60%;
+}
+.w25 {
+  inline-size: 25%;
+}
+.w50 {
+  inline-size: 50%;
+}
+.w75 {
+  inline-size: 75%;
+}
+.w100 {
+  inline-size: 100%;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

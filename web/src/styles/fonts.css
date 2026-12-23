@@ -1,0 +1,8 @@
+/* Self-hosted fonts (CSP allows same-origin fonts only). Each file declares unicode-range
+   subsets, so only the scripts a page uses are downloaded. */
+@import "@fontsource-variable/source-serif-4/opsz.css";
+@import "@fontsource-variable/source-serif-4/opsz-italic.css";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";

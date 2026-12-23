@@ -1,0 +1,29 @@
+.root {
+  display: grid;
+  gap: var(--space-3);
+}
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  font-weight: var(--weight-semibold);
+}
+.help {
+  margin: 0;
+  max-inline-size: var(--measure-ui);
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.field {
+  flex: 1 1 14rem;
+  max-inline-size: 22rem;
+}
+.readRow {
+  margin: 0;
+}

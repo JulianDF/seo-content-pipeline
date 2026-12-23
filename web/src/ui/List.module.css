@@ -1,0 +1,86 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: var(--rule-width) solid var(--color-rule);
+}
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  border-block-end: var(--rule-width) solid var(--color-rule);
+  border-inline-start: 2px solid transparent;
+  transition: background-color var(--duration-base) var(--ease-standard);
+}
+.interactive:hover {
+  background: var(--color-hover);
+}
+.item[data-selected] {
+  background: var(--color-accent-subtle);
+  border-inline-start-color: var(--color-accent);
+}
+.leading {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-ink-muted);
+}
+.main {
+  flex: 1;
+  min-inline-size: 0;
+}
+.title {
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+.titleAction {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.titleAction:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.titleAction::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.titleAction:focus-visible {
+  outline: none;
+}
+.titleAction:focus-visible::after {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.description {
+  margin-block-start: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+.meta {
+  flex: none;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.trailing {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}

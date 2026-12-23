@@ -1,0 +1,32 @@
+{
+  "id": "he-houseplant-light",
+  "title": "איך לבחור מקום מואר לצמחי בית",
+  "target_keyword": "תאורה לצמחי בית",
+  "secondary_keywords": ["צמחים לצל", "אור עקיף"],
+  "intent": "informational",
+  "language": "he",
+  "target_words": 600,
+  "site": {
+    "name": "ירוק בבית",
+    "url": "https://yarok.example.com",
+    "audience": "אנשים שמגדלים צמחים בדירה ורוצים הסבר פשוט.",
+    "voice": "פשוט, ידידותי ומדויק. משפטים קצרים. פנייה ישירה לקורא."
+  },
+  "sources": [
+    {
+      "url": "https://plant-science.example.edu/light",
+      "title": "Light levels indoors",
+      "excerpt": "Light indoors drops quickly with distance from a window. A spot two metres from a bright window may receive a small fraction of the light at the windowsill. Bright indirect light means a bright room where the sun does not fall directly on the leaves."
+    },
+    {
+      "url": "https://gardening-extension.example.org/light-signs",
+      "title": "Signs of too little or too much light",
+      "excerpt": "Plants that lack light grow long, thin stems that lean toward the window, and new leaves are small and pale. Too much direct sun can bleach or scorch leaves, leaving brown patches."
+    },
+    {
+      "url": "https://gardening-extension.example.org/shade-plants",
+      "title": "Plants that tolerate low light",
+      "excerpt": "Some common houseplants tolerate lower light, such as snake plants, ZZ plants and pothos. Tolerating low light is not the same as thriving: growth will be slower."
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--size-control-md);
+  block-size: var(--size-control-md);
+  padding: 0;
+  border: var(--rule-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink-muted);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
+}
+.iconButton:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+.iconButton:active:not(:disabled),
+.iconButton[data-state="open"] {
+  background: var(--color-pressed);
+  color: var(--color-ink);
+}
+.iconButton:disabled {
+  opacity: 0.45;
+}
+.iconButton svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+.sm {
+  inline-size: var(--size-control-sm);
+  block-size: var(--size-control-sm);
+}
+.sm svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.secondary {
+  border-color: var(--color-control-border);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.iconButton[data-pressed] {
+  border-color: var(--color-control-border);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}

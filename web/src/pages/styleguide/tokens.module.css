@@ -1,0 +1,168 @@
+/* Generated list of swatch fills: one rule per token (no inline styles under the CSP). */
+.chip[data-token="paper"] {
+  background: var(--color-paper);
+}
+.chip[data-token="surface"] {
+  background: var(--color-surface);
+}
+.chip[data-token="sunken"] {
+  background: var(--color-sunken);
+}
+.chip[data-token="ink"] {
+  background: var(--color-ink);
+}
+.chip[data-token="ink-muted"] {
+  background: var(--color-ink-muted);
+}
+.chip[data-token="ink-faint"] {
+  background: var(--color-ink-faint);
+}
+.chip[data-token="rule"] {
+  background: var(--color-rule);
+}
+.chip[data-token="rule-strong"] {
+  background: var(--color-rule-strong);
+}
+.chip[data-token="control-border"] {
+  background: var(--color-control-border);
+}
+.chip[data-token="accent"] {
+  background: var(--color-accent);
+}
+.chip[data-token="accent-hover"] {
+  background: var(--color-accent-hover);
+}
+.chip[data-token="accent-active"] {
+  background: var(--color-accent-active);
+}
+.chip[data-token="accent-subtle"] {
+  background: var(--color-accent-subtle);
+}
+.chip[data-token="accent-subtle-strong"] {
+  background: var(--color-accent-subtle-strong);
+}
+.chip[data-token="accent-text"] {
+  background: var(--color-accent-text);
+}
+.chip[data-token="accent-on"] {
+  background: var(--color-accent-on);
+}
+.chip[data-token="info"] {
+  background: var(--color-info);
+}
+.chip[data-token="info-dot"] {
+  background: var(--color-info-dot);
+}
+.chip[data-token="info-subtle"] {
+  background: var(--color-info-subtle);
+}
+.chip[data-token="success"] {
+  background: var(--color-success);
+}
+.chip[data-token="success-dot"] {
+  background: var(--color-success-dot);
+}
+.chip[data-token="success-subtle"] {
+  background: var(--color-success-subtle);
+}
+.chip[data-token="warning"] {
+  background: var(--color-warning);
+}
+.chip[data-token="warning-dot"] {
+  background: var(--color-warning-dot);
+}
+.chip[data-token="warning-subtle"] {
+  background: var(--color-warning-subtle);
+}
+.chip[data-token="danger"] {
+  background: var(--color-danger);
+}
+.chip[data-token="danger-dot"] {
+  background: var(--color-danger-dot);
+}
+.chip[data-token="danger-subtle"] {
+  background: var(--color-danger-subtle);
+}
+.chip[data-token="selection"] {
+  background: var(--color-selection);
+}
+.chip[data-token="mark"] {
+  background: var(--color-mark);
+}
+.chip[data-token="diff-insert"] {
+  background: var(--color-diff-insert);
+}
+.chip[data-token="diff-delete"] {
+  background: var(--color-diff-delete);
+}
+.typeSample[data-step="4xl"] {
+  font-size: var(--text-4xl);
+  line-height: var(--leading-4xl);
+}
+.typeSample[data-step="3xl"] {
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
+}
+.typeSample[data-step="2xl"] {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+}
+.typeSample[data-step="xl"] {
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+}
+.typeSample[data-step="lg"] {
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+}
+.typeSample[data-step="md"] {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+.typeSample[data-step="sm"] {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.typeSample[data-step="xs"] {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.spaceBar[data-step="1"] {
+  inline-size: var(--space-1);
+}
+.spaceBar[data-step="2"] {
+  inline-size: var(--space-2);
+}
+.spaceBar[data-step="3"] {
+  inline-size: var(--space-3);
+}
+.spaceBar[data-step="4"] {
+  inline-size: var(--space-4);
+}
+.spaceBar[data-step="5"] {
+  inline-size: var(--space-5);
+}
+.spaceBar[data-step="6"] {
+  inline-size: var(--space-6);
+}
+.spaceBar[data-step="7"] {
+  inline-size: var(--space-7);
+}
+.spaceBar[data-step="8"] {
+  inline-size: var(--space-8);
+}
+.spaceBar[data-step="9"] {
+  inline-size: var(--space-9);
+}
+.radiusBox[data-radius="sm"] {
+  border-radius: var(--radius-sm);
+}
+.radiusBox[data-radius="md"] {
+  border-radius: var(--radius-md);
+}
+.radiusBox[data-radius="lg"] {
+  border-radius: var(--radius-lg);
+}
+.radiusBox[data-radius="full"] {
+  border-radius: var(--radius-full);
+}

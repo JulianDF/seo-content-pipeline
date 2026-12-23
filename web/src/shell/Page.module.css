@@ -1,0 +1,114 @@
+.page {
+  --_pad: var(--space-7);
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100%;
+}
+.header {
+  padding-block: var(--space-7) 0;
+  padding-inline: var(--_pad);
+}
+.headerInner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-5);
+  padding-block-end: var(--space-5);
+  border-block-end: var(--rule-width) solid var(--color-rule);
+}
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  flex: 1 1 20rem;
+}
+.eyebrow {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-ink-muted);
+}
+.title {
+  font-family: var(--font-serif);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.018em;
+}
+.description {
+  color: var(--color-ink-muted);
+  max-inline-size: 60ch;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-start: calc(-1 * var(--rule-width));
+}
+.body {
+  flex: 1;
+  padding: var(--space-6) var(--_pad) var(--space-9);
+}
+.standard .header,
+.standard .body {
+  inline-size: 100%;
+  max-inline-size: calc(var(--size-page) + 2 * var(--_pad));
+  margin-inline: auto;
+}
+.full .body {
+  padding: 0;
+}
+.full .header {
+  padding-block-start: var(--space-5);
+}
+.section + .section {
+  margin-block-start: var(--space-7);
+}
+.sectionHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-block-end: var(--space-4);
+}
+.sectionTitle {
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+.sectionDescription {
+  margin-block-start: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  max-inline-size: 60ch;
+}
+@media (max-width: 64rem) {
+  .page {
+    --_pad: var(--space-5);
+  }
+  .header {
+    padding-block-start: var(--space-6);
+  }
+}
+@media (max-width: 40rem) {
+  .page {
+    --_pad: var(--space-4);
+  }
+  .header {
+    padding-block-start: var(--space-5);
+  }
+  .title {
+    font-size: var(--text-2xl);
+    line-height: var(--leading-2xl);
+  }
+}

@@ -1,0 +1,47 @@
+# Throwaway WordPress for the live connector check. Published on 127.0.0.1:8089 only.
+# Run with its own project name: docker compose -p scp-wptest -f <this file> up -d
+name: scp-wptest
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wp
+      MARIADB_PASSWORD: wp-dev-only
+      MARIADB_ROOT_PASSWORD: root-dev-only
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  wordpress:
+    image: wordpress:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp-dev-only
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+    ports:
+      - "127.0.0.1:8089:80"
+    volumes:
+      - wpdata:/var/www/html
+  cli:
+    image: wordpress:cli
+    profiles: ["cli"]
+    depends_on:
+      - wordpress
+    user: "33:33"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp-dev-only
+    volumes:
+      - wpdata:/var/www/html
+volumes:
+  wpdata:

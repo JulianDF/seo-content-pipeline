@@ -1,0 +1,59 @@
+{
+  "id": "houseplant-watering",
+  "title": "How often to water houseplants",
+  "target_keyword": "how often to water houseplants",
+  "secondary_keywords": ["overwatering signs", "watering schedule"],
+  "intent": "informational",
+  "language": "en",
+  "target_words": 800,
+  "site": {
+    "name": "Indoor Green",
+    "url": "https://indoor-green.example.com",
+    "audience": "Beginners with a few houseplants in a flat.",
+    "voice": "Friendly and encouraging, but precise. We speak as a small team of growers. Explain why, not only what.",
+    "voice_attributes": {
+      "grammatical_person": "first_plural",
+      "unit_system": "metric",
+      "unit_order": "single_system",
+      "formality": "neutral",
+      "paragraph_sentences": 3,
+      "source_reference": "inline_link"
+    },
+    "posts": [
+      {
+        "url": "https://indoor-green.example.com/choosing-pots-with-drainage",
+        "title": "Choosing pots with drainage holes"
+      },
+      {
+        "url": "https://indoor-green.example.com/winter-houseplant-care",
+        "title": "Winter care for houseplants"
+      },
+      {
+        "url": "https://indoor-green.example.com/repotting-guide",
+        "title": "A beginner's guide to repotting"
+      },
+      {
+        "url": "https://indoor-green.example.com/best-low-light-plants",
+        "title": "Low-light plants for dark rooms"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://plant-science.example.edu/roots",
+      "title": "Roots need air as well as water",
+      "excerpt": "Plant roots take up oxygen from air pockets in the soil. When soil stays waterlogged, those pockets fill with water and roots can begin to rot. Yellowing lower leaves and soil that smells sour are common signs of overwatering."
+    },
+    {
+      "url": "https://gardening-extension.example.org/indoor",
+      "title": "Indoor plant care basics",
+      "excerpt": "Rather than watering on a fixed calendar, check the soil. For most common houseplants, water when the top two to three centimetres of soil feel dry. Plants need less water in winter, when light levels are lower and growth slows. Pots should have drainage holes."
+    },
+    {
+      "url": "https://succulent-society.example.org/care",
+      "title": "Caring for succulents and cacti",
+      "excerpt": "Succulents and cacti store water in their leaves and stems. Let their soil dry out completely between waterings. In winter many need water only every few weeks."
+    }
+  ],
+  "writer_notes": "Link our posts on choosing pots with drainage holes and on winter care. Add a short checklist readers can stick on the fridge."
+}

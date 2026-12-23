@@ -1,0 +1,93 @@
+.root {
+  display: grid;
+  gap: var(--space-2);
+}
+.summary {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+.plot {
+  display: grid;
+  gap: var(--space-3);
+  border-radius: var(--radius-md);
+}
+.plot:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.series {
+  margin: 0;
+}
+.caption {
+  margin-block-end: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-muted);
+}
+.svg {
+  display: block;
+  max-inline-size: 100%;
+  overflow: visible;
+}
+.grid {
+  stroke: var(--color-rule);
+  stroke-width: 1;
+}
+.axis {
+  fill: var(--color-ink-muted);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+.linePrimary,
+.lineSecondary {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.linePrimary {
+  stroke: var(--color-accent-text);
+}
+.lineSecondary {
+  stroke: var(--color-ink-muted);
+}
+.previousBand {
+  fill: var(--color-sunken);
+}
+.cursor {
+  stroke: var(--color-ink-faint);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.dot {
+  fill: var(--color-surface);
+  stroke: var(--color-ink);
+  stroke-width: 2;
+}
+.hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+.readout {
+  margin: 0;
+  min-block-size: 1.5rem;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+.swatch {
+  inline-size: 1rem;
+  block-size: 0.75rem;
+  background: var(--color-sunken);
+  border: var(--rule-width) solid var(--color-rule-strong);
+}
