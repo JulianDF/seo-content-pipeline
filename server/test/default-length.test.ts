@@ -55,8 +55,8 @@ describe("startingWords", () => {
     expect(startingWords(1000, 640)).toBe(1000);
     expect(startingWords(1000, 1838)).toBe(1850);
     expect(startingWords(1010, 1015)).toBe(1010);
-    expect(startingWords(1000, 7200)).toBe(5000);
-    expect(startingWords(6000, 7200)).toBe(6000);
+    expect(startingWords(1000, 9200)).toBe(8000);
+    expect(startingWords(6000, 5200)).toBe(6000);
   });
 });
 
@@ -64,7 +64,7 @@ describe("the default length", () => {
   it("is 1000 for settings stored before it, within the idea's limits", () => {
     const { default_words: _new, ...old } = DEFAULT_WRITER_SETTINGS;
     expect(writerSettingsSchema.parse(old).default_words).toBe(1000);
-    for (const default_words of [199, 5001])
+    for (const default_words of [149, 8001])
       expect(writerSettingsSchema.safeParse({ ...old, default_words }).success).toBe(false);
   });
 

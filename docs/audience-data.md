@@ -1,6 +1,6 @@
 # Audience data
 
-Audience data tells the app what your readers search for. The app turns it into topic clusters and then into article ideas. Only admins can import or change audience data. Find it under Settings, Audience.
+Audience data tells the app what your readers search for. The app turns it into topic groups and then into article ideas. Only admins can import or change audience data. Find it under Settings, Audience.
 
 ## Accepted files
 
@@ -48,13 +48,13 @@ On import, the app trims text, drops empty terms, removes duplicate terms ignori
 
 ## Sources
 
-Each upload becomes a source with a name, a weight from 0 to 1 (default 1) and a row count. You can rename a source, change its weight, or delete it. Clusters are recomputed by the `signals.rebuild` schedule (off by default) or by a rebuild request (`POST /api/signals/rebuild`). When the term count is large, only the best terms are clustered (default 600, adjustable between 20 and 5,000 in the audience settings).
+Each upload becomes a source with a name, a weight from 0 to 1 (default 1) and a row count. You can rename a source, change its weight, or delete it. Topic groups are recomputed by the `signals.rebuild` schedule (off by default) or by a rebuild request (`POST /api/signals/rebuild`). When the term count is large, only the best terms are grouped (default 600, adjustable between 20 and 5,000 in the audience settings).
 
-## Clusters and ideas
+## Topic groups and ideas
 
-Rebuilding clusters needs the `fast` role. With an `embeddings` model, terms are grouped by similarity of meaning. Without one, the `fast` model groups the terms. Each cluster gets a name, a one-line summary and a relevance score for your site, and clusters about topics you listed under "topics to avoid" are flagged. At most 40 clusters are kept. The score combines source weight, volume and breadth (default 0.5, 0.3 and 0.2).
+Rebuilding topic groups needs the `fast` role. With an `embeddings` model, terms are grouped by similarity of meaning. Without one, the `fast` model groups the terms. Each topic group gets a name, a one-line summary and a relevance score for your site, and groups about topics you listed under "topics to avoid" are flagged. At most 40 topic groups are kept. The score combines source weight, volume and breadth (default 0.5, 0.3 and 0.2).
 
-Ideas are generated from the clusters. Posts already on the site are used to avoid duplicates and to find overlap. A cluster whose terms are all estimates is marked as estimated in its evidence.
+Ideas are generated from the topic groups. Posts already on the site are used to avoid duplicates and to find overlap. A topic group whose terms are all estimates is marked as estimated in its evidence.
 
 ## With no file: seed topics
 

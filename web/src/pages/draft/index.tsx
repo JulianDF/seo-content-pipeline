@@ -12,10 +12,11 @@ import { EmptyState } from "../../ui/EmptyState.js";
 import { Link } from "../../ui/Link.js";
 import { Skeleton } from "../../ui/Skeleton.js";
 import { useArticle } from "./api.js";
+import { EMPTY_REWRITE_INPUT, type RewriteInput } from "./context.js";
 import s from "./draft.module.css";
 import type { CaretContext } from "./editor/ArticleEditor.js";
 import { type LocalCopy, readLocalCopy } from "./localCopy.js";
-import { DraftSession, type PanelTab } from "./Session.js";
+import { DraftSession, type MainTab, type PanelTab } from "./Session.js";
 
 function startsNarrow(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(max-width: 64rem)").matches;
@@ -28,6 +29,23 @@ export default function DraftPage() {
   const qc = useQueryClient();
   const [panelOpen, setPanelOpen] = useState(() => !startsNarrow());
   const [tab, setTab] = useState<PanelTab>("review");
+  // Where "Back" from the history goes.
+  const [mainTab, setMainTab] = useState<MainTab>("review");
+  const changeTab = useCallback((next: PanelTab) => {
+    setTab(next);
+    if (next !== "history") setMainTab(next);
+  }, []);
+  // Typed rewrite input, kept above the session so a reload of the text does not drop it.
+  const [rewrite, setRewrite] = useState({ id, input: EMPTY_REWRITE_INPUT });
+  const rewriteInput = rewrite.id === id ? rewrite.input : EMPTY_REWRITE_INPUT;
+  const setRewriteInput = useCallback(
+    (patch: Partial<RewriteInput>) =>
+      setRewrite((r) => ({
+        id,
+        input: { ...(r.id === id ? r.input : EMPTY_REWRITE_INPUT), ...patch },
+      })),
+    [id],
+  );
   // A new session remounts the editor with the server's text (after a suggestion, a restore,
   // or "Take theirs"). The caret goes back to the same place in the same section.
   const [session, setSession] = useState(0);
@@ -93,7 +111,10 @@ export default function DraftPage() {
       localCopy={session === 0 ? offer : null}
       onReload={reload}
       tab={tab}
-      onTabChange={setTab}
+      onTabChange={changeTab}
+      mainTab={mainTab}
+      rewriteInput={rewriteInput}
+      onRewriteInput={setRewriteInput}
       panelOpen={panelOpen}
       onPanelOpenChange={setPanelOpen}
     />

@@ -32,6 +32,10 @@ export const qk = {
     all: () => ["articles"] as const,
     list: (filters: Record<string, unknown>) => ["articles", "list", filters] as const,
     detail: (id: string) => ["articles", "detail", id] as const,
+    /** What a refresh would start with; `path` is its refresh route. */
+    refresh: (path: string) => ["articles", "refresh", path] as const,
+    /** Whether a model can write now. */
+    writerReady: () => ["articles", "writer-ready"] as const,
     /** An article's experiment tags (`attributes.experiment`), read by the Published page. */
     experimentTags: (id: string) => ["articles", "experiment-tags", id] as const,
   },

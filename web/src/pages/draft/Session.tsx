@@ -1,3 +1,4 @@
+import { TITLE_MIN } from "@scp/shared/articles";
 import { useQueryClient } from "@tanstack/react-query";
 import type { EditorView } from "@tiptap/pm/view";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -24,7 +25,8 @@ import {
   DraftContext,
   type DraftContextValue,
   type ImageFocus,
-  type RewritePrefill,
+  type RewriteInput,
+  WHOLE,
 } from "./context.js";
 import s from "./draft.module.css";
 import {
@@ -48,7 +50,9 @@ import { StatusWord } from "./status.js";
 import { TitleField } from "./TitleField.js";
 import { TopBar } from "./TopBar.js";
 
-export type PanelTab = "review" | "rewrite" | "outline" | "images" | "history" | "details";
+export type MainTab = "review" | "rewrite" | "images" | "details";
+/** The history is a view of the panel, opened from the top bar, not a tab. */
+export type PanelTab = MainTab | "history";
 
 type Conflict = { theirs: ArticleDetail };
 
@@ -77,6 +81,9 @@ export type DraftSessionProps = {
   onReload: (caret: CaretContext | null) => Promise<void>;
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
+  mainTab: MainTab;
+  rewriteInput: RewriteInput;
+  onRewriteInput: (patch: Partial<RewriteInput>) => void;
   panelOpen: boolean;
   onPanelOpenChange: (open: boolean) => void;
 };
@@ -93,6 +100,9 @@ export function DraftSession({
   onReload,
   tab,
   onTabChange,
+  mainTab,
+  rewriteInput,
+  onRewriteInput,
   panelOpen,
   onPanelOpenChange,
 }: DraftSessionProps) {
@@ -126,9 +136,12 @@ export function DraftSession({
   const save = useCallback(
     async (v: DraftFields) => {
       if (conflictRef.current) throw new Error(t("draft.conflict.notSaved"));
-      if (v.title.trim() === "") throw new Error(t("draft.title.required"));
       const base = lastSaved.current;
       const prev = sendAll.current ? null : base;
+      // A title is only checked when it is sent: an older, shorter one must not block saving.
+      if ((!prev || v.title !== prev.title) && v.title.trim().length < TITLE_MIN) {
+        throw new Error(t("draft.title.required"));
+      }
       // Text, title and excerpt go to PUT /content; the other details to PATCH.
       const text: Record<string, unknown> = {};
       if (!prev || v.html !== prev.html) text.html = v.html;
@@ -272,7 +285,6 @@ export function DraftSession({
     setTick((n) => n + 1);
   }, []);
 
-  const [rewritePrefill, setRewritePrefill] = useState<RewritePrefill>(null);
   const [imageFocus, setImageFocus] = useState<ImageFocus | null>(null);
   const overlay = () => window.matchMedia("(max-width: 64rem)").matches;
 
@@ -295,11 +307,17 @@ export function DraftSession({
       else if (overlay()) onPanelOpenChange(false);
     },
     openRewrite: (prefill) => {
-      setRewritePrefill(prefill);
+      onRewriteInput({
+        followCaret: false,
+        target: prefill.sectionKey ?? WHOLE,
+        quote: null,
+        ...(prefill.instruction ? { instruction: prefill.instruction } : {}),
+      });
       onTabChange("rewrite");
       onPanelOpenChange(true);
     },
-    rewritePrefill,
+    rewriteInput,
+    setRewriteInput: onRewriteInput,
     imageFocus,
     showImages: (target) => {
       setImageFocus(target ? { ...target, nonce: Date.now() } : null);
@@ -384,6 +402,14 @@ export function DraftSession({
                 conflict={conflict !== null}
                 panelOpen={panelOpen}
                 onPanelOpenChange={onPanelOpenChange}
+                historyOpen={panelOpen && tab === "history"}
+                onToggleHistory={() => {
+                  if (panelOpen && tab === "history") onTabChange(mainTab);
+                  else {
+                    onTabChange("history");
+                    onPanelOpenChange(true);
+                  }
+                }}
                 onShowReview={() => {
                   onTabChange("review");
                   onPanelOpenChange(true);
@@ -401,7 +427,7 @@ export function DraftSession({
               )}
             </div>
           }
-          panel={<DraftPanel tab={tab} onTabChange={onTabChange} />}
+          panel={<DraftPanel tab={tab} mainTab={mainTab} onTabChange={onTabChange} />}
         >
           <div className={s.column}>
             <ArticleStateBanner />

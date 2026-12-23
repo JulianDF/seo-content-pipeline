@@ -5,6 +5,7 @@ import { type MessageKey, t } from "../../i18n/t.js";
 import { Banner } from "../../ui/Banner.js";
 import { Link } from "../../ui/Link.js";
 import { StatusDot } from "../../ui/StatusDot.js";
+import { useIsAdmin } from "./common.js";
 import s from "./SetupChecklist.module.css";
 import { type SetupStatus, setupStatusSchema } from "./schemas.js";
 
@@ -79,6 +80,7 @@ function buildSteps(status: SetupStatus): Step[] {
  * for the empty states of other pages.
  */
 export function SetupChecklist({ compact = false }: { compact?: boolean }) {
+  const admin = useIsAdmin();
   const status = useQuery({
     queryKey: qk.settings.item("setup-status"),
     queryFn: ({ signal }) => api.get("/api/site/setup-status", setupStatusSchema, { signal }),
@@ -90,13 +92,17 @@ export function SetupChecklist({ compact = false }: { compact?: boolean }) {
   const missing = required.filter((x) => !x.done);
   if (missing.length === 0) return null;
 
+  // The Models section is for admins: an editor gets the name without a dead end.
+  const name = (step: Step) =>
+    admin || step.to !== "/settings/models" ? <Link to={step.to}>{step.name}</Link> : step.name;
+
   if (compact) {
     return (
       <Banner tone="info" title={t("settings.setup.compact.title")}>
         <ul className={s.compactList} aria-label={t("settings.setup.compact.title")}>
           {missing.map((m) => (
             <li key={m.id}>
-              <Link to={m.to}>{m.name}</Link>
+              {name(m)}
               {m.hint && <span className={s.hint}> {m.hint}</span>}
             </li>
           ))}
@@ -118,9 +124,7 @@ export function SetupChecklist({ compact = false }: { compact?: boolean }) {
         )}
       </span>
       <span>
-        <span className={s.name}>
-          <Link to={step.to}>{step.name}</Link>
-        </span>
+        <span className={s.name}>{name(step)}</span>
         <span className={s.why}> {step.why}</span>
         {step.hint && <span className={s.hint}> {step.hint}</span>}
       </span>

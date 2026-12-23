@@ -65,3 +65,31 @@ export type ExperimentVerdict = (typeof EXPERIMENT_VERDICTS)[number];
 
 /** The `confidence` field of GET /api/performance/summary: how much data the summary rests on. */
 export const performanceSummaryConfidenceSchema = confidenceSchema;
+
+/**
+ * Why a pushed article is listed as not live yet. `refresh_waiting` is a refresh saved as a
+ * revision of a published post that has not changed since. `removed` is a post that was
+ * published once and was not found by the last full sync.
+ */
+export const unpublishedStateSchema = z.enum([
+  "not_published",
+  "refresh_waiting",
+  "refresh_draft",
+  "removed",
+]);
+export type UnpublishedState = z.infer<typeof unpublishedStateSchema>;
+
+/** GET /api/performance/unpublished. Every such article, newest push first. */
+export const unpublishedArticlesSchema = z.object({
+  articles: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      pushed_at: z.string().nullable(),
+      /** The WordPress editor address, else the post address. */
+      url: z.string().nullable(),
+      state: unpublishedStateSchema,
+    }),
+  ),
+});
+export type UnpublishedArticles = z.infer<typeof unpublishedArticlesSchema>;

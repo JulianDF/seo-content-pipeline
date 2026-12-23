@@ -2,7 +2,7 @@ import { RULE_TIERS, type RuleTier } from "@scp/shared";
 import { type FormEvent, useId, useState } from "react";
 import { type MessageKey, t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import { Field } from "../../ui/Field.js";
 import { Select } from "../../ui/Select.js";
 import { Textarea } from "../../ui/Textarea.js";
@@ -60,6 +60,14 @@ export function EditChangeDialog({
       description={t("playbook.edit.description")}
       size="md"
       dismissOnBackdrop={false}
+      dirty={
+        title !== initial.title ||
+        body !== initial.body ||
+        why !== initial.why ||
+        appliesTo !== initial.applies_to ||
+        setAsideWhen !== initial.set_aside_when ||
+        tier !== initial.tier
+      }
       footer={
         <>
           {hasEdit && (
@@ -73,7 +81,7 @@ export function EditChangeDialog({
               {t("playbook.edit.revert")}
             </Button>
           )}
-          <Button onClick={() => onOpenChange(false)}>{t("playbook.rule.cancel")}</Button>
+          <DialogCancel>{t("playbook.rule.cancel")}</DialogCancel>
           <Button variant="primary" type="submit" form={formId}>
             {t("playbook.edit.save")}
           </Button>

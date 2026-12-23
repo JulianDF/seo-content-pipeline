@@ -298,7 +298,8 @@ function blockingOf(c: Loose, status: BlockingComment["status"]): BlockingCommen
     suggestion: str(c.suggestion),
     rule_key: strOrNull(c.rule_key),
     claim_id: strOrNull(c.claim_id),
-    status: c.status === "revised" || c.status === "open" ? c.status : status,
+    status:
+      c.status === "revised" || c.status === "open" || c.status === "handled" ? c.status : status,
   };
 }
 

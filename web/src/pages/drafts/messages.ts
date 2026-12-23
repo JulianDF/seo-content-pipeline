@@ -1,7 +1,6 @@
 /** Interface strings of the Drafts list. Article titles and keywords never go here. */
 export const draftsMessages = {
   "drafts.description": "What needs you now: drafts to review and failures.",
-  "drafts.new": "New draft",
 
   "drafts.filter.label": "Filter drafts",
   "drafts.filter.search": "Search drafts",
@@ -46,7 +45,7 @@ export const draftsMessages = {
   "drafts.row.editorRevised": "Edited by the AI editor",
   "drafts.row.editorNeedsPerson": "Editor: {count} open points for you",
   "drafts.row.editorNeedsPersonOne": "Editor: 1 open point for you",
-  "drafts.row.editorNeedsPersonNone": "Editor: needs you",
+  "drafts.row.editorNeedsPersonNone": "Editor: no open points",
   "drafts.row.editorNone": "Not read by the editor",
   "drafts.row.suggestions": "{count} suggestions waiting",
   "drafts.row.suggestion": "1 suggestion waiting",
@@ -99,17 +98,4 @@ export const draftsMessages = {
   "drafts.empty.status.body": "Nothing is in this state right now.",
   "drafts.empty.filtered.title": "No drafts match",
   "drafts.empty.filtered.body": "Nothing fits these filters. Clear them to see every draft.",
-
-  "drafts.create.title": "New draft",
-  "drafts.create.description":
-    "Write about something that is not on the ideas list. The writer starts as soon as you add it.",
-  "drafts.create.titleField": "Working title",
-  "drafts.create.titleShort": "Enter a title.",
-  "drafts.create.keyword": "Target keyword",
-  "drafts.create.angle": "Angle and notes for the writer",
-  "drafts.create.angleHelp": "What the article should say, who it is for, what to leave out.",
-  "drafts.create.submit": "Start writing",
-  "drafts.create.failed": "Could not start the draft",
-  "drafts.create.started": "Writing started",
-  "drafts.create.open": "Open",
 } as const;

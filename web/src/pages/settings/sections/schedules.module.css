@@ -15,6 +15,26 @@
 .item:first-child {
   border-block-start: 0;
 }
+.details {
+  border-block: var(--rule-width) solid var(--color-rule);
+  padding-block: var(--space-2);
+}
+.summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+.summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.summaryLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
 .name {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { api } from "../../../api/client.js";
 import { qk } from "../../../api/keys.js";
+import { useUnsaved } from "../../../hooks/useUnsaved.js";
 import { formatDateTime, formatNumber, formatRelative, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
@@ -107,6 +108,13 @@ function ConnectionGroup({
     origin(baseUrl.trim()) === origin(connection.base_url) &&
     username.trim() === connection.username;
   const needsPassword = !connection?.has_password || !sameTarget || replacing;
+  const trimmedUrl = (v: string) => v.trim().replace(/\/+$/, "");
+  useUnsaved(
+    admin &&
+      (trimmedUrl(baseUrl) !== trimmedUrl(connection?.base_url ?? "") ||
+        username.trim() !== (connection?.username ?? "") ||
+        password !== ""),
+  );
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: qk.settings.all() });
     void qc.invalidateQueries({ queryKey: qk.images.all() });
@@ -143,6 +151,9 @@ function ConnectionGroup({
       { toast: false },
     );
     if (res.ok) {
+      // The server tidies the address: show what it stored.
+      setBaseUrl(res.value.connection?.base_url ?? "");
+      setUsername(res.value.connection?.username ?? "");
       setPassword("");
       setReplacing(false);
       setTestResult(null);
@@ -456,10 +467,7 @@ function SeoPluginGroup({ connection }: { connection: WordPressConnection }) {
 
   async function change(next: "none" | "yoast") {
     if (!profile.data) return;
-    const ok = await save(
-      { ...profile.data.profile, seo_plugin: next },
-      t("settings.wp.seo.saveFailed"),
-    );
+    const ok = await save({ seo_plugin: next }, t("settings.wp.seo.saveFailed"));
     if (ok) toast.show({ tone: "success", title: t("settings.wp.seo.saved") });
   }
 

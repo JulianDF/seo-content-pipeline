@@ -1,6 +1,6 @@
 import { Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useApiErrorToast } from "../../api/errors.js";
 import { useSiteLanguage } from "../../hooks/useSiteLanguage.js";
 import { type MessageKey, t } from "../../i18n/t.js";
@@ -17,6 +17,7 @@ import { Select } from "../../ui/Select.js";
 import { Skeleton } from "../../ui/Skeleton.js";
 import { TextInput } from "../../ui/TextInput.js";
 import { useToast } from "../../ui/Toast.js";
+import { NewArticleDialog } from "../ideas/NewArticleDialog.js";
 import { DraftRow } from "./DraftRow.js";
 import {
   type DraftRow as Draft,
@@ -28,7 +29,6 @@ import {
   useDraftMutations,
 } from "./data.js";
 import s from "./index.module.css";
-import { NewDraftDialog } from "./NewDraftDialog.js";
 
 type SectionKey = "review" | "outline_review" | "progress" | "failed" | "other";
 const SECTION_ORDER: SectionKey[] = ["review", "outline_review", "progress", "failed", "other"];
@@ -53,7 +53,6 @@ function sortSection(rows: Draft[]): Draft[] {
 export default function DraftsPage() {
   const toast = useToast();
   const showError = useApiErrorToast();
-  const navigate = useNavigate();
   const lang = useSiteLanguage();
   const [params, setParams] = useSearchParams();
 
@@ -210,7 +209,7 @@ export default function DraftsPage() {
           icon={<Plus aria-hidden="true" />}
           onClick={() => setCreating(true)}
         >
-          {t("drafts.new")}
+          {t("ideas.new.title")}
         </Button>
       }
     >
@@ -335,36 +334,7 @@ export default function DraftsPage() {
         }}
       />
 
-      <NewDraftDialog
-        open={creating}
-        lang={lang}
-        busy={m.create.isPending}
-        onClose={() => setCreating(false)}
-        onCreate={(v) =>
-          m.create.mutate(
-            {
-              title: v.title,
-              ...(v.keyword ? { target_keyword: v.keyword } : {}),
-              ...(v.angle ? { angle: v.angle } : {}),
-              ...(v.language ? { language: v.language } : {}),
-            },
-            {
-              onSuccess: (r) => {
-                setCreating(false);
-                toast.show({
-                  tone: "success",
-                  title: t("drafts.create.started"),
-                  action: {
-                    label: t("drafts.create.open"),
-                    onClick: () => navigate(`/drafts/${r.id}`),
-                  },
-                });
-              },
-              onError: (err) => showError(err, { title: t("drafts.create.failed") }),
-            },
-          )
-        }
-      />
+      <NewArticleDialog open={creating} from="drafts" onClose={() => setCreating(false)} />
     </Page>
   );
 }

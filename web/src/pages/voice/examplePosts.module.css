@@ -33,3 +33,7 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+/* Inside the column, the row's flex basis would become a height. */
+.main > .title {
+  flex: none;
+}

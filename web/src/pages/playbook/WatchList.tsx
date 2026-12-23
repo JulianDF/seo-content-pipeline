@@ -13,7 +13,7 @@ import { Banner } from "../../ui/Banner.js";
 import { Button } from "../../ui/Button.js";
 import { Checkbox } from "../../ui/Checkbox.js";
 import { ConfirmDialog } from "../../ui/ConfirmDialog.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import { Field, Fieldset } from "../../ui/Field.js";
 import { IconButton } from "../../ui/IconButton.js";
 import { Link } from "../../ui/Link.js";
@@ -294,11 +294,16 @@ function EntryDialog({
       description={t("playbook.research.editHelp")}
       dismissOnBackdrop={false}
       busy={saveWatchList.isPending}
+      dirty={
+        url !== (entry?.url ?? "") ||
+        title !== (entry?.title ?? "") ||
+        type !== (entry?.type ?? "page") ||
+        authority !== (entry?.authority ?? "official") ||
+        [...categories].sort().join() !== [...(entry?.categories ?? [])].sort().join()
+      }
       footer={
         <>
-          <Button onClick={onClose} disabled={saveWatchList.isPending}>
-            {t("playbook.rule.cancel")}
-          </Button>
+          <DialogCancel>{t("playbook.rule.cancel")}</DialogCancel>
           <Button variant="primary" type="submit" form={formId} loading={saveWatchList.isPending}>
             {t("playbook.research.save")}
           </Button>

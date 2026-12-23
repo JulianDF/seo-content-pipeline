@@ -11,6 +11,7 @@ import { useState } from "react";
 import type { z } from "zod";
 import { api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { type MessageKey, t } from "../../../../i18n/t.js";
 import { Banner } from "../../../../ui/Banner.js";
 import { Button } from "../../../../ui/Button.js";
@@ -221,6 +222,11 @@ function MappingStep({
   const cols = preview.columns;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const conf = CONFIDENCE[preview.mapping_source];
+  // Only choices the person changed: the proposed mapping is not typed input.
+  useUnsaved(
+    name !== file.name.replace(/\.[^.]+$/, "") ||
+      JSON.stringify(draft) !== JSON.stringify(initialDraft(preview)),
+  );
   const colOptions = cols.map((c, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: column names can repeat
     <option key={`${i}-${c}`} value={c}>

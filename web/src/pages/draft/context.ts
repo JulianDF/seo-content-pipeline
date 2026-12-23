@@ -12,7 +12,37 @@ export type ImageFocus = {
   nonce: number;
 };
 
-export type RewritePrefill = { sectionKey: string | null; instruction?: string } | null;
+export type RewritePrefill = { sectionKey: string | null; instruction?: string };
+
+/** The select value for a rewrite of the whole article. */
+export const WHOLE = "__whole__";
+
+/**
+ * What the person typed or chose in the Rewrite tab. It lives with the open draft, so switching
+ * tabs, opening History or reloading the text does not lose it.
+ */
+export type RewriteInput = {
+  /** A section key or WHOLE. Null until chosen: the tab then follows the caret. */
+  target: string | null;
+  followCaret: boolean;
+  instruction: string;
+  quote: string | null;
+  adding: boolean;
+  commentSection: string | null;
+  commentBody: string;
+  commentQuote: string | null;
+};
+
+export const EMPTY_REWRITE_INPUT: RewriteInput = {
+  target: null,
+  followCaret: true,
+  instruction: "",
+  quote: null,
+  adding: false,
+  commentSection: null,
+  commentBody: "",
+  commentQuote: null,
+};
 
 export type DraftContextValue = {
   detail: ArticleDetail;
@@ -35,7 +65,8 @@ export type DraftContextValue = {
   /** Scrolls to a section (and quote) and highlights it. */
   reveal: (sectionKey: string, quote?: string) => void;
   openRewrite: (prefill: RewritePrefill) => void;
-  rewritePrefill: RewritePrefill;
+  rewriteInput: RewriteInput;
+  setRewriteInput: (patch: Partial<RewriteInput>) => void;
   imageFocus: ImageFocus | null;
   /** Opens the Images tab, at one image when given. */
   showImages: (target: Omit<ImageFocus, "nonce"> | null) => void;

@@ -623,9 +623,9 @@ const SPECS: Record<string, Spec> = {
     title: "Moka Pot Coffee: How to Avoid a Bitter Cup",
     keyword: "moka pot coffee",
     slug: "moka-pot-coffee-guide",
-    ratio: "fill the basket level and fill the base with water just below the valve",
+    ratio: "1 part coffee to 10 parts water, for example 16 g of coffee and 160 g of water",
     grind: "fine, but coarser than espresso",
-    temp: "start with hot water from a kettle to keep the coffee from cooking",
+    temp: "90 to 95 °C (194 to 203 °F), straight from a kettle",
     time: "4 to 5 minutes on medium-low heat",
     gear: [
       "a moka pot",
@@ -657,7 +657,7 @@ const SPECS: Record<string, Spec> = {
     ratio:
       "1 part coffee to 8 parts water for a concentrate, for example 100 g of coffee and 800 g of water",
     grind: "coarse, similar to sea salt",
-    temp: "cold or room-temperature filtered water",
+    temp: "fridge or room temperature, filtered if you can",
     time: "12 to 16 hours in the refrigerator",
     gear: [
       "a large jar with a lid",
@@ -701,7 +701,7 @@ const SPECS: Record<string, Spec> = {
       "a timer",
     ],
     steps: [
-      "Weigh 18 g of coffee into the portafolter basket.",
+      "Weigh 18 g of coffee into the portafilter basket.",
       "Distribute the grounds evenly and tamp level with firm, even pressure.",
       "Lock in the portafilter and start the shot and the timer together.",
       "Stop when the cup holds 36 g, which should be about 25 to 30 seconds.",
@@ -756,7 +756,7 @@ function guideHtml(s: Spec, o: BodyOptions = {}): string {
     : "";
   const parts = [
     `<p>${o.intro ?? `${cap(k)} gives a clear, repeatable cup when you control a few variables: the dose of coffee, the amount of water, the grind, the water temperature and the contact time. This guide explains each one for ${k} and shows what to change when the cup tastes off.`}</p>`,
-    `<p>The short version: use ${s.ratio}, a ${s.grind} grind, water at ${s.temp}, and aim for ${s.time}. Everything below explains why these starting points work and how to change them one at a time.</p>`,
+    `<p>The short version: use ${s.ratio}. Grind ${s.grind}. Use water at ${s.temp}, and aim for ${s.time}. Everything below explains why these starting points work and how to change them one at a time.</p>`,
     img,
     `<h2>What you need for ${k}</h2>`,
     `<p>You do not need much equipment, but a few items make the result repeatable. A scale matters most, because it turns a vague recipe into numbers you can compare from one day to the next.</p>`,
@@ -764,7 +764,7 @@ function guideHtml(s: Spec, o: BodyOptions = {}): string {
     `<h2>Ratio and grind size for ${k}</h2>`,
     `<p>A brew ratio is the weight of coffee compared with the weight of water. For this method, a good starting point is ${s.ratio}. Weigh both the coffee and the water instead of using scoops, because beans differ in density and a scoop of a dark roast weighs less than a scoop of a light roast. Once the ratio is fixed, you can change the taste by changing the grind or the time without wondering which variable moved.</p>`,
     `<h3>Choosing the grind</h3>`,
-    `<p>Grind size controls how quickly water pulls flavour out of the coffee. A finer grind exposes more surface and extracts faster, and a coarser grind extracts more slowly. For this method, use a ${s.grind} grind. If you only have a blade grinder, expect uneven particles, which makes the cup taste both sharp and bitter at once; a burr grinder gives a far more even result.</p>`,
+    `<p>Grind size controls how quickly water pulls flavour out of the coffee. A finer grind exposes more surface and extracts faster, and a coarser grind extracts more slowly. For this method, grind ${s.grind}. If you only have a blade grinder, expect uneven particles, which makes the cup taste both sharp and bitter at once; a burr grinder gives a far more even result.</p>`,
     `<p>Change the grind in small steps. If the cup tastes sour or thin, grind a little finer. If it tastes bitter or dry, grind a little coarser. Change one setting at a time and write down what you did, so that you can return to a cup you liked.</p>`,
     `<h3>Water temperature and quality</h3>`,
     `<p>Water temperature changes how much is extracted as well. Use water at ${s.temp}. Darker roasts tend to taste better at the lower end of a range, and lighter roasts at the higher end. If you do not have a thermometer, let boiling water rest for about thirty to sixty seconds before you pour.</p>`,
@@ -804,15 +804,377 @@ const HE_BODY = sanitizeArticleHtml(`
 <p>שוקלים, מתחילים מהיחס שלמעלה ומשנים הגדרה אחת בכל פעם. כך מגיעים לכוס שאוהבים וחוזרים עליה.</p>`);
 
 // ---------------------------------------------------------------------------------------------
-// Images (generated placeholders)
+// Images (drawn illustrations)
 // ---------------------------------------------------------------------------------------------
+
+// Flat illustrations. Each scene is drawn with the table line at y = 0 and x = 0 in the middle,
+// then scaled to fit the picture, so one drawing serves every size.
+const C = {
+  wall: "#efe3d3",
+  glow: "#e8d6bf",
+  wood: "#b98a63",
+  edge: "#9d714e",
+  dark: "#3e2c24",
+  coffee: "#6a4130",
+  crema: "#c08a52",
+  cream: "#f8f2e8",
+  shade: "#e2d5c3",
+  clay: "#c4694a",
+  sage: "#8a9a7b",
+  sky: "#6f8391",
+  gold: "#d9a44b",
+  steel: "#c3c8cb",
+  iron: "#8d959b",
+  glass: "#fbf8f2",
+  rim: "#a99a88",
+};
+
+const path = (d: string, fill: string, extra = "") => `<path d="${d}" fill="${fill}" ${extra}/>`;
+const line = (d: string, color: string, width: number, extra = "") =>
+  path(
+    d,
+    "none",
+    `stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}`,
+  );
+const rect = (x: number, y: number, w: number, h: number, fill: string, rx = 0, extra = "") =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" ${extra}/>`;
+const oval = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = "") =>
+  `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra}/>`;
+const shadow = (x: number, w: number, y = 2) => oval(x, y, w / 2, 9, C.dark, 'opacity="0.18"');
+const steam = (x: number, y: number) =>
+  [-16, 4, 24]
+    .map((dx, i) =>
+      line(`M${x + dx} ${y - i * 4}c-10-14 10-24 0-40s8-22 2-34`, "#fff", 6, 'opacity="0.75"'),
+    )
+    .join("");
+const bean = (x: number, y: number, turn: number) =>
+  `<g transform="translate(${x} ${y}) rotate(${turn})">${oval(0, 0, 11, 7.5, C.coffee)}${line("M-8 0q4-4 8 0t8 0", C.dark, 1.8)}</g>`;
+/** A mug standing at (x, y), with the handle on one side. */
+const mug = (x: number, w: number, h: number, color: string, side = 1, y = 0) =>
+  shadow(x, w * 1.25, y + 2) +
+  line(
+    `M${x + (side * w) / 2 - side * 4} ${y - h * 0.76}c${side * w * 0.42} 0 ${side * w * 0.42} ${h * 0.52} 0 ${h * 0.52}`,
+    color,
+    w * 0.13,
+  ) +
+  path(`M${x - w / 2} ${y - h}h${w}v${h - 16}q0 16-16 16h${32 - w}q-16 0-16-16z`, color) +
+  rect(x - w / 2 + 9, y - h + 14, 7, h - 34, "#fff", 4, 'opacity="0.28"') +
+  oval(x, y - h, w / 2, 9, C.shade) +
+  oval(x, y - h + 1, w / 2 - 6, 6, C.coffee);
+/** A gooseneck kettle; the spout points to the left. */
+const kettle = (x: number, color: string) =>
+  shadow(x, 170) +
+  line(`M${x + 46} -104c58-6 56 78 8 74`, C.dark, 13) +
+  line(`M${x - 50} -34c-46-4-24-92-58-112q-8-5-18 2`, color, 11) +
+  path(`M${x - 62} 0l10-96q4-30 52-30t52 30l10 96z`, color) +
+  path(`M${x - 46} -10l8-82q3-16 20-20l-9 102z`, "#fff", 'opacity="0.22"') +
+  rect(x - 62, -9, 124, 9, C.dark, 3) +
+  oval(x, -124, 30, 7, C.dark) +
+  oval(x, -133, 11, 7, C.dark);
+const glass = (d: string) =>
+  path(d, C.glass, `opacity="0.72" stroke="${C.rim}" stroke-width="4" stroke-linejoin="round"`);
+const shine = (x: number, y: number, h: number) => rect(x, y, 9, h, "#fff", 4, 'opacity="0.55"');
+/** A digit of a scale's readout, drawn with strokes. */
+const digit = (x: number, d: string) => line(`M${x} -40${d}`, "#d7f0c8", 4);
+
+type Scene =
+  | "pourover"
+  | "frenchpress"
+  | "aeropress"
+  | "moka"
+  | "coldbrew"
+  | "espresso"
+  | "grinder"
+  | "counter"
+  | "kettle"
+  | "scale"
+  | "tasting"
+  | "beans";
+
+/** Width and height of the drawing, and its shapes. */
+const SCENES: Record<Scene, () => [number, number, string]> = {
+  pourover: () => [
+    460,
+    300,
+    shadow(-80, 170) +
+      glass("M-140-118h120l18 100q2 18-18 18h-120q-20 0-18-18z") +
+      path("M-148-66h136l9 50q1 12-12 12h-130q-13 0-12-12z", C.coffee) +
+      oval(-80, -66, 68, 6, C.crema) +
+      shine(-138, -104, 76) +
+      rect(-150, -134, 140, 16, C.clay, 8) +
+      path("M-142-214h124l-28 80h-68z", C.clay) +
+      path("M-128-206h18l12 66h-12z", "#fff", 'opacity="0.25"') +
+      oval(-80, -214, 70, 10, C.shade) +
+      oval(-80, -213, 60, 7, C.coffee) +
+      steam(-84, -228) +
+      kettle(128, C.sky),
+  ],
+  frenchpress: () => [
+    500,
+    320,
+    rect(-240, -16, 480, 22, C.edge, 10) +
+      rect(-240, -20, 480, 14, "#cf9f70", 7) +
+      line("M-72-176c-52-4-52 126 0 122", C.dark, 17, 'transform="translate(-28 0)"') +
+      glass("M-108-206h116v180q0 8-8 8h-100q-8 0-8-8z") +
+      rect(-103, -140, 106, 116, C.coffee, 5) +
+      oval(-50, -140, 53, 6, C.crema) +
+      shine(-96, -196, 150) +
+      rect(-116, -186, 132, 11, C.iron, 4) +
+      rect(-116, -46, 132, 11, C.iron, 4) +
+      rect(-112, -26, 124, 12, C.iron, 4) +
+      rect(-114, -222, 128, 18, C.steel, 7) +
+      rect(-54, -272, 8, 52, C.iron) +
+      oval(-50, -276, 20, 13, C.dark) +
+      mug(92, 72, 82, C.cream, 1, -20) +
+      mug(186, 66, 72, C.clay, 1, -20) +
+      steam(92, -116),
+  ],
+  aeropress: () => [
+    320,
+    330,
+    mug(0, 128, 112, C.sage) +
+      rect(-70, -128, 140, 16, C.dark, 6) +
+      glass("M-50-230h100v102h-100z") +
+      rect(-45, -190, 90, 62, C.coffee) +
+      oval(0, -190, 45, 5, C.crema) +
+      rect(-62, -236, 124, 12, C.dark, 5) +
+      rect(-38, -284, 76, 90, C.iron, 6, 'opacity="0.92"') +
+      rect(-42, -196, 84, 14, C.dark, 6) +
+      rect(-52, -298, 104, 18, C.dark, 8) +
+      shine(-44, -222, 82) +
+      line("M34-164h9M34-148h9M28-180h15", C.rim, 3) +
+      steam(96, -110),
+  ],
+  moka: () => [
+    440,
+    330,
+    // Hob: a plate, a burner with its grate and small flames.
+    rect(-205, -26, 410, 34, "#4a4340", 9) +
+      rect(-205, -26, 410, 9, "#6b625e", 4) +
+      [-150, -112, 112, 150]
+        .map((x) => oval(x, -7, 9, 9, C.cream) + line(`M${x} -13v6`, C.dark, 3))
+        .join("") +
+      oval(0, -28, 92, 9, C.dark) +
+      [-82, -58, -34, 26, 50, 74]
+        .map(
+          (x) =>
+            path(`M${x} -30q-11-13 4-34q15 21 4 34z`, "#6f93c4") +
+            path(`M${x + 1} -32q-4-8 3-18q7 10 3 18z`, "#f4b45a"),
+        )
+        .join("") +
+      line("M-104-26l14-36h180l14 36", C.dark, 7) +
+      // Base, waist, top and the open lid.
+      path("M-66-62l16-72h100l16 72z", C.steel) +
+      path("M-20-62l4-72h32l4 72z", "#e4e7e8") +
+      path("M20-62l-4-72h34l16 72z", C.iron) +
+      rect(-56, -148, 112, 16, C.iron, 4) +
+      path("M-48-148l-22-86h140l-22 86z", C.steel) +
+      path("M-18-148l-8-86h52l-8 86z", "#e4e7e8") +
+      path("M18-148l8-86h44l-22 86z", C.iron) +
+      path("M-66-232l-30-12 36 34z", C.steel) +
+      line("M64-224q62-4 56 28t-60 46", C.dark, 17) +
+      rect(-70, -240, 140, 10, C.iron, 3) +
+      `<g transform="rotate(38 70 -240)">${path("M-66-240q8-28 66-28t66 28z", C.steel)}${rect(-9, -284, 18, 20, C.dark, 7)}</g>` +
+      steam(-22, -250),
+  ],
+  coldbrew: () => [
+    430,
+    310,
+    shadow(-50, 190) +
+      glass("M-130-190q0-18 22-28h116q22 10 22 28v168q0 22-22 22h-116q-22 0-22-22z") +
+      rect(-124, -168, 148, 162, C.coffee, 16) +
+      [
+        [-108, -152, 12],
+        [-52, -160, -14],
+        [-20, -118, 22],
+        [-92, -96, -8],
+      ]
+        .map(([x = 0, y = 0, a = 0]) =>
+          rect(
+            x,
+            y,
+            36,
+            34,
+            "#dcebf0",
+            8,
+            `opacity="0.55" transform="rotate(${a} ${x + 18} ${y + 17})"`,
+          ),
+        )
+        .join("") +
+      shine(-116, -180, 150) +
+      rect(-114, -246, 128, 30, C.gold, 8) +
+      line("M-92-238v14M-64-238v14M-36-238v14M-8-238v14", "#b9863a", 4) +
+      [
+        [72, -38, -6],
+        [118, -36, 10],
+        [96, -72, 18],
+        [164, -34, -14],
+      ]
+        .map(
+          ([x = 0, y = 0, a = 0]) =>
+            shadow(x + 18, 46) +
+            rect(
+              x,
+              y,
+              38,
+              36,
+              "#d8ecf2",
+              9,
+              `stroke="#8fb4c2" stroke-width="3" transform="rotate(${a} ${x + 19} ${y + 18})"`,
+            ) +
+            line(`M${x + 9} ${y + 10}h12`, "#fff", 5),
+        )
+        .join(""),
+  ],
+  espresso: () => [
+    320,
+    220,
+    shadow(0, 280) +
+      oval(0, -12, 138, 18, C.shade) +
+      oval(0, -17, 134, 16, C.cream) +
+      oval(0, -18, 74, 8, C.shade) +
+      line("M56-86c48-8 46 50-6 46", C.cream, 15) +
+      path("M-68-104h136q-4 62-30 82q-10 8-38 8t-38-8q-26-20-30-82z", C.cream) +
+      path("M-56-92q4 46 24 66l-12-2q-18-22-20-62z", C.shade) +
+      oval(0, -104, 68, 14, C.shade) +
+      oval(0, -103, 60, 10, C.crema) +
+      oval(-10, -103, 28, 4, "#d9a86a") +
+      steam(-2, -124) +
+      bean(-118, -36, -20) +
+      bean(112, -40, 30),
+  ],
+  grinder: () => [
+    400,
+    330,
+    shadow(-20, 180) +
+      rect(-84, -200, 128, 200, C.steel, 16) +
+      rect(-84, -200, 34, 200, "#e4e7e8", 16) +
+      rect(12, -200, 32, 200, C.iron, 14) +
+      rect(-90, -86, 140, 42, C.dark, 8) +
+      [-72, -52, -32, -12, 8, 28].map((x) => line(`M${x} -76v10`, C.cream, 3)).join("") +
+      path("M-28-50l8-12h-16z", C.gold) +
+      rect(-70, -218, 100, 22, C.dark, 7) +
+      rect(-30, -254, 20, 40, C.iron) +
+      line("M-20-252h112v-26", C.iron, 13) +
+      oval(92, -292, 20, 24, C.clay) +
+      oval(-20, -254, 13, 9, C.dark) +
+      [
+        [88, -10, 15],
+        [116, -8, -30],
+        [138, -14, 60],
+        [106, -26, 80],
+        [-132, -9, -10],
+        [-156, -8, 45],
+      ]
+        .map(([x = 0, y = 0, a = 0]) => bean(x, y, a))
+        .join(""),
+  ],
+  counter: () => [
+    420,
+    240,
+    mug(-70, 112, 118, C.clay, -1) +
+      steam(-70, -134) +
+      shadow(96, 150) +
+      oval(96, -26, 70, 16, C.shade) +
+      path("M26-26q6 26 70 26t70-26z", C.cream) +
+      [
+        [62, -30, 20],
+        [92, -38, -25],
+        [122, -30, 55],
+        [80, -24, -60],
+        [110, -23, 5],
+        [140, -26, -15],
+      ]
+        .map(([x = 0, y = 0, a = 0]) => bean(x, y, a))
+        .join("") +
+      line("M-4-6h56", C.iron, 7) +
+      oval(60, -7, 16, 7, C.steel) +
+      bean(182, -8, 30),
+  ],
+  kettle: () => [
+    380,
+    290,
+    kettle(10, C.clay) +
+      `<g transform="rotate(8 84 -110)">${rect(80, -176, 7, 118, C.iron, 3)}${oval(84, -196, 30, 30, C.cream, `stroke="${C.iron}" stroke-width="7"`)}${line("M84-196l13-13", C.clay, 5)}${oval(84, -196, 4, 4, C.dark)}${line("M66-196h5M84-214v5M97-196h5", C.dark, 3)}</g>` +
+      rect(66, -92, 24, 12, C.dark, 4) +
+      steam(-118, -166),
+  ],
+  scale: () => [
+    380,
+    290,
+    shadow(0, 310) +
+      rect(-150, -62, 300, 62, C.dark, 16) +
+      rect(-140, -72, 280, 14, C.steel, 7) +
+      rect(-46, -50, 92, 38, "#26342a", 7) +
+      digit(-30, "h16v12h-16v12h16") +
+      digit(0, "h16v24h-16z") +
+      line("M37-31h-10v9h10m0-9v16h-10", "#d7f0c8", 3) +
+      mug(0, 118, 118, C.cream, 1, -72) +
+      path("M-50-190q20-28 44-22q18-14 34 4q16 2 22 18q-50 14-100 0z", C.coffee) +
+      [
+        [-24, -198],
+        [-2, -206],
+        [18, -196],
+        [32, -192],
+        [-38, -192],
+      ]
+        .map(([x = 0, y = 0]) => oval(x, y, 4, 3, "#8c5a40"))
+        .join(""),
+  ],
+  tasting: () => [
+    520,
+    230,
+    rect(-245, -28, 490, 30, C.edge, 13) +
+      rect(-245, -34, 490, 18, "#d3a677", 9) +
+      [
+        [-150, C.cream],
+        [0, C.sage],
+        [150, C.clay],
+      ]
+        .map(
+          ([x, color]) =>
+            mug(x as number, 88, 80, color as string, 1, -32) + steam(x as number, -128),
+        )
+        .join(""),
+  ],
+  beans: () => [
+    400,
+    340,
+    rect(-190, -4, 380, 20, C.edge, 5) +
+      shadow(-10, 230) +
+      path("M-100 0l8-238h164l18 238q-95 10-190 0z", C.sage) +
+      path("M46-238h26l18 238-30 3z", C.dark, 'opacity="0.16"') +
+      path("M-94-238l6-52h152l8 52z", "#9dac8d") +
+      rect(-96, -250, 170, 16, C.dark, 5, 'opacity="0.28"') +
+      rect(-60, -172, 100, 100, C.cream, 50) +
+      bean(-22, -122, -60) +
+      bean(4, -116, -40) +
+      [
+        [108, -10, 15],
+        [134, -9, -30],
+        [122, -25, 70],
+        [158, -10, 40],
+        [-132, -10, -15],
+        [-156, -9, 50],
+      ]
+        .map(([x = 0, y = 0, a = 0]) => bean(x, y, a))
+        .join(""),
+  ],
+};
+
+function sceneSvg(scene: Scene, w: number, h: number): string {
+  const [sw, sh, shapes] = SCENES[scene]();
+  const s = Math.min((w * 0.86) / sw, (h * 0.74) / sh);
+  // The table line sits low in a wide picture and nearer the middle in a tall one.
+  const floor = Math.round(Math.min(h * 0.84, h / 2 + (sh * s) / 2));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${rect(0, 0, w, h, C.wall)}${oval(w / 2, floor - (sh * s) / 2, sw * s * 0.54, sh * s * 0.62, C.glow)}${rect(0, floor, w, h - floor, C.wood)}${rect(0, floor, w, 3 * s, C.edge)}<g transform="translate(${w / 2} ${floor + 4 * s}) scale(${s})">${shapes}</g></svg>`;
+}
 
 type ImageSpec = {
   w: number;
   h: number;
   fmt: "png" | "jpeg" | "webp";
-  c1: string;
-  c2: string;
+  scene: Scene;
   description: string;
   alt: string;
   tags: string[];
@@ -825,8 +1187,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1600,
     h: 900,
     fmt: "jpeg",
-    c1: "#8a5a3c",
-    c2: "#d9b99b",
+    scene: "pourover",
     description: "A pour-over dripper on a glass server with a gooseneck kettle beside it.",
     alt: "Pour-over dripper on a glass server",
     tags: ["pour-over", "kettle"],
@@ -836,8 +1197,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1200,
     h: 800,
     fmt: "png",
-    c1: "#3f4a3c",
-    c2: "#a7b59a",
+    scene: "frenchpress",
     description: "A french press with the plunger raised, next to two mugs on a wooden board.",
     alt: "French press and two mugs on a wooden board",
     tags: ["french-press"],
@@ -847,19 +1207,17 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 800,
     h: 800,
     fmt: "webp",
-    c1: "#2f3e55",
-    c2: "#8fa6c9",
+    scene: "aeropress",
     description: "An AeroPress standing on a mug during the press step.",
     alt: "AeroPress on a mug",
     tags: ["aeropress"],
     origin: "wordpress",
   },
   {
-    w: 1080,
-    h: 1350,
+    w: 1600,
+    h: 900,
     fmt: "jpeg",
-    c1: "#6b2d2d",
-    c2: "#e0a49b",
+    scene: "moka",
     description: "A moka pot on a gas hob with the lid open.",
     alt: "Moka pot on a hob",
     tags: ["moka-pot", "stovetop"],
@@ -869,8 +1227,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1920,
     h: 1080,
     fmt: "png",
-    c1: "#1f3d3a",
-    c2: "#7fc2b8",
+    scene: "coldbrew",
     description: "A glass jar of cold brew coffee concentrate with ice cubes beside it.",
     alt: "Jar of cold brew concentrate with ice",
     tags: ["cold-brew"],
@@ -880,8 +1237,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 640,
     h: 480,
     fmt: "jpeg",
-    c1: "#4a3a2a",
-    c2: "#c9a77c",
+    scene: "espresso",
     description: "A double espresso in a small white cup with a thin layer of crema.",
     alt: "Espresso in a white cup",
     tags: ["espresso"],
@@ -891,8 +1247,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1200,
     h: 630,
     fmt: "webp",
-    c1: "#444444",
-    c2: "#bdbdbd",
+    scene: "grinder",
     description: "A hand burr grinder with a dial for adjusting the grind size.",
     alt: "Hand burr grinder with grind dial",
     tags: ["grinder", "grind-size"],
@@ -902,8 +1257,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 900,
     h: 600,
     fmt: "jpeg",
-    c1: "#5b4636",
-    c2: "#b89a7a",
+    scene: "counter",
     description: "",
     alt: "",
     tags: ["needs-description"],
@@ -914,8 +1268,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1400,
     h: 700,
     fmt: "png",
-    c1: "#355070",
-    c2: "#b56576",
+    scene: "kettle",
     description: "A kettle with a thermometer clipped to the side, steam rising.",
     alt: "Kettle with a thermometer",
     tags: ["kettle", "temperature"],
@@ -925,8 +1278,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1000,
     h: 1000,
     fmt: "jpeg",
-    c1: "#7a6a53",
-    c2: "#e8dcc4",
+    scene: "scale",
     description: "A kitchen scale with a mug on it showing 20 grams of ground coffee.",
     alt: "Kitchen scale weighing ground coffee",
     tags: ["scale", "dose"],
@@ -936,8 +1288,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 1600,
     h: 1067,
     fmt: "webp",
-    c1: "#3c2f2f",
-    c2: "#a98274",
+    scene: "tasting",
     description: "Three small cups on a tray, set up for a tasting of different brews.",
     alt: "Three cups set up for a tasting",
     tags: ["tasting"],
@@ -947,8 +1298,7 @@ const IMAGE_SPECS: ImageSpec[] = [
     w: 800,
     h: 1200,
     fmt: "png",
-    c1: "#264653",
-    c2: "#e9c46a",
+    scene: "beans",
     description: "A bag of whole coffee beans with the top folded over, on a shelf.",
     alt: "Bag of whole coffee beans",
     tags: ["beans", "storage"],
@@ -957,8 +1307,7 @@ const IMAGE_SPECS: ImageSpec[] = [
 ];
 
 async function makeImage(spec: ImageSpec): Promise<Buffer> {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${spec.w}" height="${spec.h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${spec.c1}"/><stop offset="1" stop-color="${spec.c2}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`;
-  const base = sharp(Buffer.from(svg));
+  const base = sharp(Buffer.from(sceneSvg(spec.scene, spec.w, spec.h)));
   if (spec.fmt === "png") return base.png().toBuffer();
   if (spec.fmt === "webp") return base.webp({ quality: 80 }).toBuffer();
   return base.jpeg({ quality: 85 }).toBuffer();
@@ -1049,28 +1398,28 @@ const THEMES: Theme[] = [
   },
 ];
 const KW_MODS = [
-  "ratio",
   "for beginners",
   "tips",
   "mistakes",
-  "recipe",
   "guide",
-  "cleaning",
-  "troubleshooting",
-  "taste",
-  "equipment",
-  "time",
-  "settings",
+  "explained",
+  "basics",
+  "at home",
   "problems",
-  "step by step",
-  "how much",
+  "advice",
+  "checklist",
+  "examples",
+  "facts",
+  "common questions",
+  "made simple",
+  "comparison",
 ];
 const Q_TEMPLATES = [
-  "how do you use {s}",
-  "why does {s} taste bitter",
-  "how long should {s} take",
-  "what grind for {s}",
+  "what is {s}",
+  "how to get started with {s}",
   "is {s} worth it",
+  "how to choose {s}",
+  "what to know about {s}",
 ];
 
 const [src1] = await db
@@ -1778,6 +2127,40 @@ function makePlan(spec: Spec, html: string, edited = false) {
 
 type ReportKind = "approved" | "edited" | "needs_person" | "not_reviewed";
 
+const MISSED_REASONS: Record<string, string> = {
+  "str-1": "The heading over the steps does not say what they produce.",
+  "str-4": "Ratio, grind and time are explained in prose, where a short table would compare them.",
+  "src-1": "The temperature and time figures have no short list of the pages they draw on.",
+};
+
+/** One remark for the person, per guide. Each quote is taken from that guide's own text. */
+const PERSON_NOTES: Record<string, [quote: string, note: string]> = {
+  "brew-pour-over-coffee": [
+    "Pouring too fast, which pushes water through the coffee before it extracts.",
+    "The reader is not told how long a slow pour takes. Consider giving a time for each pour.",
+  ],
+  "french-press-coffee-method": [
+    "Leaving the coffee in the press after plunging",
+    "The mistake is named but the reader is not told how long is too long. Consider giving the time in minutes.",
+  ],
+  "aeropress-coffee-recipe": [
+    "Using water that is too hot for a light roast",
+    "The reader is not told what is too hot. Consider giving a temperature for light roasts.",
+  ],
+  "moka-pot-coffee-guide": [
+    "Leaving the pot on the stove until it sputters loudly.",
+    "Say what to listen for, so the reader knows when to take the pot off the heat.",
+  ],
+  "cold-brew-coffee-at-home": [
+    "Keeping the concentrate for weeks",
+    "Consider saying how a reader can tell that the concentrate has gone stale.",
+  ],
+  "home-espresso-beginners": [
+    "Judging a shot by its colour alone instead of tasting it.",
+    "A short line on what to taste for would help a beginner.",
+  ],
+};
+
 /** The rule assessment seeded on every reviewed article: a few writer rules with their tiers. */
 function assessment(missed: readonly string[]): RuleAssessment[] {
   const rows: [string, RuleAssessment["tier"]][] = [
@@ -1792,7 +2175,7 @@ function assessment(missed: readonly string[]): RuleAssessment[] {
     rule_key,
     tier,
     result: missed.includes(rule_key) ? "missed" : "met",
-    reason: missed.includes(rule_key) ? "Seeded example of a missed rule." : "",
+    reason: missed.includes(rule_key) ? (MISSED_REASONS[rule_key] ?? "") : "",
   }));
 }
 
@@ -1803,7 +2186,7 @@ function assessment(missed: readonly string[]): RuleAssessment[] {
  * - needs_person: the article does not deliver its title, which edits cannot repair.
  * - not_reviewed: no editor read it.
  */
-function report(kind: ReportKind, versionId: string): EditorialReport {
+function report(kind: ReportKind, versionId: string, spec?: Spec): EditorialReport {
   const base: EditorialReport = {
     ...emptyReport(),
     final_version_id: versionId,
@@ -1811,19 +2194,17 @@ function report(kind: ReportKind, versionId: string): EditorialReport {
     generated_at: ago(0, 3).toISOString(),
   };
   if (kind === "not_reviewed") return base;
-  const note: PersonNote = {
-    section_key: "common-mistakes",
-    quote: "Leaving the coffee in the press after plunging",
-    note: "The mistake is named but the reader is not told how long is too long. Consider giving the time in minutes.",
-    rule_key: null,
-  };
+  const own = spec && PERSON_NOTES[spec.slug];
+  const notes: PersonNote[] = own
+    ? [{ section_key: "common-mistakes", quote: own[0], note: own[1], rule_key: null }]
+    : [];
   if (kind === "approved") {
     return {
       ...base,
       verdict: "approve",
       summary:
         "The draft opens with the answer, gives amounts for every step and explains what to change when the cup tastes off.",
-      notes_for_person: [note],
+      notes_for_person: notes,
       rule_assessment: assessment(["str-4"]),
     };
   }
@@ -1853,7 +2234,7 @@ function report(kind: ReportKind, versionId: string): EditorialReport {
           reason: "Water just off the boil is the usual recommendation; the claim contradicted it.",
         },
       ],
-      notes_for_person: [note],
+      notes_for_person: notes,
       fact_check: {
         version_id: versionId,
         at: ago(0, 3).toISOString(),
@@ -1957,21 +2338,23 @@ function report(kind: ReportKind, versionId: string): EditorialReport {
   return {
     ...base,
     verdict: "needs_person",
-    summary: "The steps are sound, but the article does not compare what its title promises to.",
+    summary:
+      "The steps are sound, but the article never says how to tell a bitter cup from a burnt one.",
     blocking: [
       {
         id: "b1",
         kind: "broken_promise",
         section_key: "",
         quote: "",
-        problem: "The title promises a comparison, and the article describes only one method.",
+        problem:
+          "The title promises to avoid a bitter cup, but the article does not say how to tell bitter from burnt.",
         suggestion: "",
         rule_key: null,
         claim_id: null,
         status: "open",
       },
     ],
-    notes_for_person: [note],
+    notes_for_person: notes,
     rule_assessment: assessment(["str-1", "src-1"]),
     writer_note: "The stop point depends on the stove. I gave a range.",
   };
@@ -2060,7 +2443,7 @@ async function bodyArticle(
     note: "First draft",
     createdBy: null,
   });
-  const rep = report(opts.reportKind ?? "approved", v.id);
+  const rep = report(opts.reportKind ?? "approved", v.id, spec);
   await db.update(articles).set({ editorialReport: rep }).where(eq(articles.id, base.id));
   await db.insert(articleImages).values([
     { siteId, articleId: base.id, imageId: image.id, slot: "featured", position: 0 },
@@ -2195,7 +2578,7 @@ const edited = await bodyArticle(SPECS.frenchpress as Spec, "review", 4, {
   });
   void v2;
   void v3;
-  const rep = report("edited", v5.id);
+  const rep = report("edited", v5.id, SPECS.frenchpress);
   await db
     .update(articles)
     .set({
@@ -2347,7 +2730,19 @@ for (const p of [pushedA, pushedB]) {
     })
     .where(eq(articles.id, p.article.id));
 }
-// wp_posts rows for the two pushed articles, so that search metrics and outcomes can join them
+// Pushed but not yet published in WordPress: no wp_posts row, so it is listed on Published.
+await bodyArticle(SPECS.moka as Spec, "pushed", 6, {
+  title: "Moka Pot Coffee Without the Bitter Edge",
+  imageIndex: 3,
+  extra: {
+    slug: "moka-pot-without-bitterness",
+    wpPostId: 4103,
+    wpUrl: `${SITE_URL}/?p=4103`,
+    wpEditUrl: `${SITE_URL}/wp-admin/post.php?post=4103&action=edit`,
+    pushedAt: ago(1),
+  },
+});
+// wp_posts rows for the two published ones, so that search metrics and outcomes can join them
 const pushedPosts = new Map<number, typeof wpPosts.$inferSelect>();
 for (const p of [pushedA, pushedB]) {
   const a = p.article;

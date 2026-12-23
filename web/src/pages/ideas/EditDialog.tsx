@@ -1,9 +1,10 @@
+import { TITLE_MAX, TITLE_MIN } from "@scp/shared/articles";
 import type { IdeaView } from "@scp/shared/ideas";
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
 import { ContentScope } from "../../ui/ContentScope.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import { Field } from "../../ui/Field.js";
 import { LanguageSelect } from "../../ui/LanguageSelect.js";
 import { Textarea } from "../../ui/Textarea.js";
@@ -11,6 +12,7 @@ import { TextInput } from "../../ui/TextInput.js";
 import s from "./Dialogs.module.css";
 import { LengthField, parseLength } from "./LengthField.js";
 import { NotesField } from "./NotesField.js";
+import { startLength } from "./start.js";
 import type { Typed } from "./WriteDialog.js";
 
 export type EditValues = {
@@ -74,7 +76,7 @@ export function EditDialog({ idea, typed, lang, busy, onClose, onSave }: EditDia
 
   function submit(thenWrite: boolean) {
     if (!idea) return;
-    if (title.trim().length < 3) {
+    if (title.trim().length < TITLE_MIN) {
       setError(t("ideas.edit.titleShort"));
       return;
     }
@@ -99,8 +101,21 @@ export function EditDialog({ idea, typed, lang, busy, onClose, onSave }: EditDia
     onSave(idea, changes, thenWrite);
   }
 
+  // A length the write window only showed (the default) is not something the person typed.
+  const dirty =
+    idea !== null &&
+    (title !== idea.title ||
+      keyword !== idea.target_keyword ||
+      secondary !== idea.secondary_keywords.join(", ") ||
+      angle !== idea.angle ||
+      (length !== String(idea.target_words ?? "") &&
+        !(typed !== null && length === startLength(idea))) ||
+      notes !== (idea.writer_notes ?? "") ||
+      language !== (idea.language ?? ""));
+
   return (
     <Dialog
+      dirty={dirty}
       open={idea !== null}
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -112,9 +127,7 @@ export function EditDialog({ idea, typed, lang, busy, onClose, onSave }: EditDia
       description={t("ideas.edit.description")}
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
           <Button type="submit" form={formId} disabled={busy}>
             {t("ideas.edit.save")}
           </Button>
@@ -137,7 +150,7 @@ export function EditDialog({ idea, typed, lang, busy, onClose, onSave }: EditDia
             <TextInput
               ref={titleRef}
               value={title}
-              maxLength={300}
+              maxLength={TITLE_MAX}
               onChange={(e) => setTitle(e.target.value)}
             />
           </ContentScope>

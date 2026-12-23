@@ -1,7 +1,7 @@
 import { type SiteProfile, textDirection } from "@scp/shared/site-profile";
 import { useMemo, useState } from "react";
 import { issueFor } from "../../../../api/errors.js";
-import { useLeaveGuard } from "../../../../hooks/useLeaveGuard.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { languageOptions } from "../../../../i18n/languages.js";
 import { t } from "../../../../i18n/t.js";
 import { Button } from "../../../../ui/Button.js";
@@ -47,13 +47,18 @@ function validate(p: SiteProfile): Errors {
 
 /** The site profile. Admins edit and save; editors see it read-only. */
 export function ProfileForm({ initial, canEdit }: { initial: SiteProfile; canEdit: boolean }) {
-  const [draft, setDraft] = useState<SiteProfile>(initial);
+  // Only what was typed here is held, so a value saved elsewhere is never shown or sent stale.
+  const [edits, setEdits] = useState<Partial<SiteProfile>>({});
+  const draft: SiteProfile = { ...initial, ...edits };
   const [showErrors, setShowErrors] = useState(false);
   const { save, pending, error: saveError } = useSaveProfile();
   const toast = useToast();
   const languages = useMemo(languageOptions, []);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  const guard = useLeaveGuard({ when: canEdit && dirty });
+  const changed = (Object.keys(edits) as (keyof SiteProfile)[]).filter(
+    (key) => JSON.stringify(edits[key]) !== JSON.stringify(initial[key]),
+  );
+  const dirty = changed.length > 0;
+  useUnsaved(canEdit && dirty);
   const errors = validate(draft);
   // What the browser checks, then what the server named after a failed save.
   const server: Errors = {
@@ -65,7 +70,7 @@ export function ProfileForm({ initial, canEdit }: { initial: SiteProfile; canEdi
   const direction = validLanguage(draft.language) ? textDirection(draft.language) : "ltr";
 
   const set = <K extends keyof SiteProfile>(key: K, value: SiteProfile[K]) =>
-    setDraft((d) => ({ ...d, [key]: value }));
+    setEdits((e) => ({ ...e, [key]: value }));
 
   async function submit() {
     if (Object.keys(errors).length > 0) {
@@ -76,11 +81,13 @@ export function ProfileForm({ initial, canEdit }: { initial: SiteProfile; canEdi
       draft.cta && draft.cta.text.trim() !== "" && draft.cta.url.trim() !== ""
         ? { text: draft.cta.text.trim(), url: draft.cta.url.trim() }
         : null;
+    const next: SiteProfile = { ...draft, language: draft.language.trim(), cta };
     const ok = await save(
-      { ...draft, language: draft.language.trim(), cta },
+      Object.fromEntries(changed.map((key) => [key, next[key]])),
       t("settings.site.saveFailed"),
     );
     if (ok) {
+      setEdits({});
       setShowErrors(false);
       toast.show({ tone: "success", title: t("settings.site.saved") });
     }
@@ -95,7 +102,6 @@ export function ProfileForm({ initial, canEdit }: { initial: SiteProfile; canEdi
         void submit();
       }}
     >
-      {guard}
       <fieldset className={s.plainFieldset} disabled={!canEdit || pending}>
         <Field label={t("settings.site.name")} help={t("settings.site.name.help")}>
           <TextInput
@@ -178,15 +184,6 @@ export function ProfileForm({ initial, canEdit }: { initial: SiteProfile; canEdi
           readOnly={!canEdit}
           emptyText={t("settings.site.none")}
         />
-        <Field label={t("settings.site.voiceNotes")} help={t("settings.site.voiceNotes.help")}>
-          <Textarea
-            minRows={3}
-            maxRows={8}
-            maxLength={5000}
-            value={draft.voice_notes}
-            onChange={(e) => set("voice_notes", e.target.value)}
-          />
-        </Field>
         <Field label={t("settings.site.imageStyle")} help={t("settings.site.imageStyle.help")}>
           <Textarea
             minRows={2}
@@ -233,7 +230,7 @@ export function ProfileForm({ initial, canEdit }: { initial: SiteProfile; canEdi
             {t("settings.site.save")}
           </Button>
           {dirty && (
-            <Button onClick={() => setDraft(initial)} disabled={pending}>
+            <Button onClick={() => setEdits({})} disabled={pending}>
               {t("settings.site.discard")}
             </Button>
           )}

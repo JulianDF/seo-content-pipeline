@@ -97,7 +97,7 @@ export function ControlsSection() {
           <p>
             Clicks fell this month.{" "}
             <Button variant="link" onClick={() => undefined}>
-              Propose a refresh
+              Refresh this article
             </Button>{" "}
             or leave it.
           </p>

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { type MessageKey, t } from "../../../../i18n/t.js";
 import { Banner } from "../../../../ui/Banner.js";
 import { Button } from "../../../../ui/Button.js";
@@ -100,7 +101,15 @@ function EventsForm({ initial }: { initial: NotificationSettings }) {
   const toast = useToast();
   const { run, pending } = useAction();
   const [draft, setDraft] = useState<NotificationSettings>(initial);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  // Ticking a box off and on again reorders a list; the order means nothing.
+  const comparable = (v: NotificationSettings) =>
+    JSON.stringify({
+      ...v,
+      email_kinds: [...v.email_kinds].sort(),
+      webhook_kinds: [...v.webhook_kinds].sort(),
+    });
+  const dirty = comparable(draft) !== comparable(initial);
+  useUnsaved(dirty);
 
   function toggle(channel: "email_kinds" | "webhook_kinds", kind: NotificationKind, on: boolean) {
     setDraft((d) => ({

@@ -1,12 +1,36 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { t } from "../i18n/t.js";
+import { Button, type ButtonProps } from "./Button.js";
 import { cx } from "./cx.js";
 import s from "./Dialog.module.css";
 import { IconButton } from "./IconButton.js";
 
 const FIELD_SELECTOR =
   'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(:disabled):not([readonly]), textarea:not(:disabled):not([readonly]), select:not(:disabled)';
+
+const CloseContext = createContext<{ close: () => void; busy: boolean } | null>(null);
+
+/**
+ * A Cancel button that closes the dialog the same way Escape and the close button do, so a
+ * `dirty` dialog asks first. Use it inside a Dialog's `footer` or children.
+ */
+export function DialogCancel({
+  disabled,
+  ...rest
+}: Omit<ButtonProps, "onClick"> & { ref?: React.Ref<HTMLButtonElement> }) {
+  const dialog = useContext(CloseContext);
+  if (!dialog) throw new Error("DialogCancel must be inside a Dialog");
+  return <Button {...rest} disabled={disabled || dialog.busy} onClick={dialog.close} />;
+}
 
 export type DialogProps = {
   open: boolean;
@@ -29,6 +53,11 @@ export type DialogProps = {
   autoFocusField?: boolean;
   /** Keep Esc and the close button from closing (for example while a request runs). */
   busy?: boolean;
+  /**
+   * There is typed text that closing would lose. Escape, the close button, the backdrop and
+   * `DialogCancel` then ask first. `onOpenChange(false)` called by the owner never asks.
+   */
+  dirty?: boolean;
   className?: string;
   children?: ReactNode;
 };
@@ -48,6 +77,7 @@ export function Dialog({
   initialFocus,
   autoFocusField = true,
   busy = false,
+  dirty,
   className,
   children,
 }: DialogProps) {
@@ -55,6 +85,39 @@ export function Dialog({
   const titleId = useId();
   const descId = useId();
   const returnTo = useRef<HTMLElement | null>(null);
+  const [asking, setAsking] = useState(false);
+  const askTitleId = useId();
+  const askDescId = useId();
+  const keepRef = useRef<HTMLButtonElement>(null);
+  /** Where focus was when the confirmation appeared. */
+  const editingAt = useRef<HTMLElement | null>(null);
+  const wasAsking = useRef(false);
+
+  /** A request to close that came from the person. */
+  function requestClose() {
+    if (busy) return;
+    if (dirty) {
+      if (asking) return;
+      editingAt.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setAsking(true);
+    } else onOpenChange(false);
+  }
+
+  useEffect(() => {
+    if (!open) {
+      wasAsking.current = false;
+      setAsking(false);
+      return;
+    }
+    if (asking) keepRef.current?.focus();
+    else if (wasAsking.current) {
+      const back = editingAt.current;
+      if (back?.isConnected && ref.current?.contains(back)) back.focus();
+      else ref.current?.querySelector<HTMLElement>(FIELD_SELECTOR)?.focus();
+    }
+    wasAsking.current = asking;
+  }, [open, asking]);
 
   useEffect(() => {
     const el = ref.current;
@@ -90,43 +153,74 @@ export function Dialog({
   }, []);
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click; Esc is handled by the native cancel event
     <dialog
       ref={ref}
       className={cx(s.dialog, s[size], className)}
-      aria-labelledby={titleId}
-      aria-describedby={description ? descId : undefined}
+      aria-labelledby={asking ? askTitleId : titleId}
+      aria-describedby={asking ? askDescId : description ? descId : undefined}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onOpenChange(false);
+        if (asking) setAsking(false);
+        else requestClose();
+      }}
+      onKeyDown={(e) => {
+        // With unsaved text, Escape is taken here: a browser may close a dialog on a repeated
+        // Escape without letting `cancel` be prevented. Other dialogs keep the native route.
+        if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+        if (!(dirty || asking)) return;
+        if (e.target instanceof Element && e.target.closest("dialog") !== ref.current) return;
+        e.preventDefault();
+        if (asking) setAsking(false);
+        else requestClose();
       }}
       onClick={(e) => {
-        if (dismissOnBackdrop && !busy && e.target === e.currentTarget) onOpenChange(false);
+        if (dismissOnBackdrop && e.target === e.currentTarget) requestClose();
       }}
     >
       {open && (
-        <div className={s.frame}>
-          <header className={s.header}>
-            <h2 id={titleId} className={s.title}>
-              {title}
-            </h2>
-            <IconButton
-              label={t("common.close")}
-              icon={<X />}
-              size="sm"
-              disabled={busy}
-              onClick={() => onOpenChange(false)}
-              className={s.close}
-            />
-          </header>
-          {description && (
-            <p id={descId} className={s.description}>
-              {description}
-            </p>
+        <CloseContext.Provider value={{ close: requestClose, busy }}>
+          {/* Hidden, not removed, while asking: what was typed must survive "Keep editing". */}
+          <div className={s.frame} hidden={asking}>
+            <header className={s.header}>
+              <h2 id={titleId} className={s.title}>
+                {title}
+              </h2>
+              <IconButton
+                label={t("common.close")}
+                icon={<X />}
+                size="sm"
+                disabled={busy}
+                onClick={requestClose}
+                className={s.close}
+              />
+            </header>
+            {description && (
+              <p id={descId} className={s.description}>
+                {description}
+              </p>
+            )}
+            {children && <div className={s.body}>{children}</div>}
+            {footer && <footer className={s.footer}>{footer}</footer>}
+          </div>
+          {asking && (
+            <div className={s.frame}>
+              <h2 id={askTitleId} className={s.title}>
+                {t("common.discard.title")}
+              </h2>
+              <p id={askDescId} className={s.description}>
+                {t("common.discard.body")}
+              </p>
+              <footer className={s.footer}>
+                <Button ref={keepRef} onClick={() => setAsking(false)}>
+                  {t("common.discard.keep")}
+                </Button>
+                <Button variant="danger" onClick={() => onOpenChange(false)}>
+                  {t("common.discard.confirm")}
+                </Button>
+              </footer>
+            </div>
           )}
-          {children && <div className={s.body}>{children}</div>}
-          {footer && <footer className={s.footer}>{footer}</footer>}
-        </div>
+        </CloseContext.Provider>
       )}
     </dialog>
   );

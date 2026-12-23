@@ -12,7 +12,7 @@ import { type FormEvent, useId, useState } from "react";
 import { useApiErrorToast } from "../../api/errors.js";
 import { type MessageKey, t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import { Field } from "../../ui/Field.js";
 import { Select } from "../../ui/Select.js";
 import { Textarea } from "../../ui/Textarea.js";
@@ -72,6 +72,19 @@ export function RuleDialog({
           : undefined,
   };
   const invalid = Boolean(errors.title || errors.body || errors.key);
+  const dirty =
+    title !== (rule?.title ?? "") ||
+    key !== (rule?.key ?? "") ||
+    body !== (rule?.body ?? "") ||
+    category !== (rule?.category ?? "structure") ||
+    actedBy !== (rule?.acted_by ?? "writer") ||
+    tier !== (rule?.tier ?? "should") ||
+    personInput !== (rule?.person_input ?? "") ||
+    why !== (rule?.why ?? "") ||
+    appliesTo !== (rule?.applies_to ?? "") ||
+    setAsideWhen !== (rule?.set_aside_when ?? "") ||
+    level !== (rule?.evidence_level ?? "practitioner_consensus") ||
+    note !== "";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -147,11 +160,10 @@ export function RuleDialog({
       size="lg"
       dismissOnBackdrop={false}
       busy={busy}
+      dirty={dirty}
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>
-            {t("playbook.rule.cancel")}
-          </Button>
+          <DialogCancel>{t("playbook.rule.cancel")}</DialogCancel>
           <Button variant="primary" type="submit" form={formId} loading={busy}>
             {editing ? t("playbook.rule.save") : t("playbook.rule.saveAdd")}
           </Button>

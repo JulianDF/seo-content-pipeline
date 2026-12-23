@@ -54,8 +54,8 @@ const blockingCommentSchema = z.object({
   suggestion: z.string(),
   rule_key: z.string().nullable(),
   claim_id: z.string().nullable(),
-  /** open: left for the person. revised: the writer revised the draft for it (older reports). */
-  status: z.enum(["revised", "open"]),
+  /** open, handled by the person, or revised by the writer (older reports). */
+  status: z.enum(["revised", "open", "handled"]),
 });
 export type BlockingCommentT = z.infer<typeof blockingCommentSchema>;
 
@@ -406,7 +406,6 @@ export const versionDetailSchema = z.object({
 });
 
 export const jobStartSchema = z.object({ job_id: z.string() }).loose();
-export const refreshStartSchema = z.object({ id: z.string(), job_id: z.string() });
 
 /** PATCH /api/articles/:id answer. */
 export const patchResponseSchema = z.object({

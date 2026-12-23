@@ -589,6 +589,22 @@ export async function reopenIdea(
   return ideaView(row, null);
 }
 
+/** What an article takes over from its idea, in `articles.attributes`. */
+export function ideaAttributes(idea: IdeaRow): Record<string, unknown> {
+  const evidence = ideaEvidenceSchema.parse(idea.evidence);
+  return {
+    cluster_id: idea.clusterId,
+    cluster_name: evidence.cluster?.name ?? null,
+    secondary_keywords: idea.secondaryKeywords,
+    intent: idea.intent,
+    idea_estimated: evidence.estimated,
+    ...(idea.language ? { language_override: idea.language } : {}),
+    ...(evidence.editor_inputs?.writer_notes
+      ? { writer_notes: evidence.editor_inputs.writer_notes }
+      : {}),
+  };
+}
+
 /**
  * Accepts an open idea: in one transaction the idea becomes accepted and a queued article is
  * inserted; then the `article.write` job is enqueued (deduplicated) and its id stored on the
@@ -643,18 +659,7 @@ export async function acceptIdea(
         language: idea.language ?? profile.language,
         status: "queued",
         playbookVersionId: version.id,
-        attributes: {
-          cluster_id: idea.clusterId,
-          cluster_name: evidence.cluster?.name ?? null,
-          secondary_keywords: idea.secondaryKeywords,
-          intent: idea.intent,
-          idea_estimated: evidence.estimated,
-          ...(idea.language ? { language_override: idea.language } : {}),
-          target_word_count: words,
-          ...(evidence.editor_inputs?.writer_notes
-            ? { writer_notes: evidence.editor_inputs.writer_notes }
-            : {}),
-        },
+        attributes: { ...ideaAttributes(idea), target_word_count: words },
       })
       .returning({ id: articles.id });
     if (!article) throw new Error("article insert returned no row");

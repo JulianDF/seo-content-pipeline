@@ -46,8 +46,6 @@ export const draftListSchema = z.object({
 
 export type DraftList = z.infer<typeof draftListSchema>;
 
-const createdSchema = z.object({ id: z.string(), job_id: z.string() });
-
 export type StatusFilter =
   "active" | "review" | "outline_review" | "in_progress" | "failed" | "archived";
 export const STATUS_FILTERS: StatusFilter[] = [
@@ -121,10 +119,5 @@ export function useDraftMutations() {
     mutationFn: (jobId: string) => api.send("POST", `/api/jobs/${jobId}/cancel`),
     onSuccess: refresh,
   });
-  const create = useMutation({
-    mutationFn: (body: { title: string; target_keyword?: string; angle?: string }) =>
-      api.post("/api/articles", body, createdSchema),
-    onSuccess: refresh,
-  });
-  return { archive, unarchive, retry, cancel, create };
+  return { archive, unarchive, retry, cancel };
 }

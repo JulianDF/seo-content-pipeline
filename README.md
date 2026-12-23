@@ -11,13 +11,13 @@ Publishing search content usually starts with briefing a writer and waiting for 
 ## What it does
 
 1. You give it audience data (keyword and topic reports as CSV, TSV, TXT or XLSX files, or a few seed topics) and it reads the posts already published on your WordPress site.
-2. It groups the terms into topic clusters and proposes article ideas. Each idea shows its evidence: the keywords behind it, the cluster, and any overlap with existing posts.
+2. It groups the terms into topic groups and proposes article ideas. Each idea shows its evidence: the keywords behind it, the topic group, and any overlap with existing posts.
 3. A person accepts or rejects ideas. "Write this" asks for the length (prefilled from the idea or the default in Settings, Writing) and optional notes for the writer, then starts writing.
 4. For an accepted idea, a writer model drafts the article in one call from a short brief. An SEO specialist reads the draft against the playbook and asks for changes, which the writer makes once. An editor model then reads it once, checks its risky claims, sourcing and voice, and edits the text. You see each change and its reason.
 5. A person edits the draft in the app. Comments on a section can be turned into a rewrite of that section, which comes back as a suggestion to accept or reject.
 6. A person approves and pushes. The app creates a draft post in WordPress. It never publishes.
 7. Search results from Google Search Console come back per published page. The app compares posts, flags declining ones, and proposes refreshes as new ideas.
-8. Edits, comments, rejected ideas and search results are turned into proposed changes to the playbook and the style guide. A person approves or rejects each change. Playbook research also only proposes changes (see "Playbook research").
+8. Edits, comments, rejected ideas and search results are turned into proposed changes to the playbook and the style guide. A person accepts or rejects each change. Playbook research also only proposes changes (see "Playbook research").
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ flowchart LR
   E --> H[Edits and comments]
   G --> I[Proposed playbook changes]
   H --> I
-  I --> J{Person approves}
+  I --> J{Person accepts}
   J --> K[Playbook]
   K --> D
   K --> B
@@ -40,7 +40,7 @@ flowchart LR
 
 | A person decides                                                     | The software does                                                                                          |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Which ideas become articles                                          | Collects and clusters audience terms, proposes ideas with evidence, drops near-duplicates                  |
+| Which ideas become articles                                          | Collects and groups audience terms, proposes ideas with evidence, drops near-duplicates                    |
 | The site profile, voice notes, topics to cover and avoid             | Applies them in every prompt and distills a voice profile from existing posts and the brand brief          |
 | The final text of every article                                      | Writes a draft, then has an editor model check it and repair it in one pass                                |
 | Whether to push                                                      | Uploads images and creates the WordPress draft post. It refuses only for technical reasons (see below)     |
@@ -100,7 +100,7 @@ Prerequisites: Docker with Compose v2, and a WordPress site (5.6 or later) where
 4. Open `APP_BASE_URL` (default http://localhost:3000) and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`. If you change `ADMIN_PASSWORD` later and restart, the admin account's password is replaced and its sessions are signed out.
 
 5. Work through the setup checklist in Settings, in this order:
-   1. Site profile: site name, language, audience, voice notes.
+   1. Site profile: site name, language, audience. Voice notes, voice examples and editorial guidelines are on the Style guide page.
    2. Models: add an API key and check the writing role has a model.
    3. Audience data: upload a report, or enter seed topics.
    4. WordPress: base URL, username and application password. Run the connection test.
@@ -146,7 +146,7 @@ The app asks for a model by role. Each role has a provider and a model. Without 
 | `fast`       | Column mapping, related terms, duplicate judging, picking research feed items | Anthropic `claude-haiku-5-5`                                                    |
 | `research`   | Reading and finding playbook sources                                          | Anthropic `claude-sonnet-5-5`                                                   |
 | `vision`     | Describing images in the image library                                        | Anthropic `claude-sonnet-5-5`                                                   |
-| `embeddings` | Duplicate detection and clustering by meaning                                 | OpenAI `text-embedding-3-small`                                                 |
+| `embeddings` | Duplicate detection and grouping by meaning                                   | OpenAI `text-embedding-3-small`                                                 |
 | `image`      | Generating images                                                             | OpenAI `gpt-image-2.6-flare`. Google has no default model: pick one in Settings |
 
 Adapters exist for Anthropic (text, search, vision), OpenAI (text, search, vision, embeddings, images) and Google (images only). OpenAI has no default for the text roles, so choose a model in Settings if you want OpenAI to write.
@@ -158,8 +158,8 @@ The `writing` role is required for ideas and drafts. The others are optional:
 - Without `research`, playbook research does not run. Looking for new sources also needs a provider with web search for this role.
 - Without `editor`, the SEO specialist and the AI editor do not read drafts (the article carries a warning).
 - Without `review`, learning from edits does not run, and a rewrite instruction for a whole article is refused.
-- Without `fast`, topic clusters cannot be built, playbook research does not run, and the model is not asked to propose a column mapping for audience files.
-- Without `embeddings`, duplicate detection uses word overlap and clustering asks the `fast` model to group terms. Settings says so.
+- Without `fast`, topic groups cannot be built, playbook research does not run, and the model is not asked to propose a column mapping for audience files.
+- Without `embeddings`, duplicate detection uses word overlap and grouping asks the `fast` model to group terms. Settings says so.
 - Without `vision`, library images are not described automatically.
 - Without `image`, the app does not generate images. You can upload images instead.
 
@@ -171,11 +171,11 @@ As a guide, in one test five articles of 700 to 900 target words cost $0.72 on a
 
 The writer is not a rule checker. It works like a staff writer who is handed a brief and advice. Three documents steer it, and all three are data that people and the learning loops can change:
 
-| Document             | What it holds                                                                                                                                                                                      | Where it starts                                                                                           | How it changes                                                                                                                                         |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SEO playbook         | 24 rules from research, each with a reason, when it applies, when to set it aside, an evidence level, a tier (must, should, nice) and sources. It also has a list of beliefs that are not enforced | `server/src/seed/seo-playbook.json`, loaded as playbook version 1 the first time a site uses the playbook | Through proposals that an admin approves, from the research job, rule health and search performance; by an admin editing a rule or restoring a version |
-| Editorial guidelines | Free text: the publication's own standards, including a default line against inventing facts, quotes or sources                                                                                    | `server/src/seed/editorial-guidelines.json`, used as the default of the `editorial_guidelines` setting    | An admin edits it in Settings, Writing                                                                                                                 |
-| Style guide          | The voice profile (distilled from your posts and brand brief, with your voice notes) plus short learned notes                                                                                      | Built from your documents and posts                                                                       | Learned notes change only through proposals from editors' edits that an admin approves                                                                 |
+| Document             | What it holds                                                                                                                                                                                      | Where it starts                                                                                           | How it changes                                                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SEO playbook         | 24 rules from research, each with a reason, when it applies, when to set it aside, an evidence level, a tier (must, should, nice) and sources. It also has a list of beliefs that are not enforced | `server/src/seed/seo-playbook.json`, loaded as playbook version 1 the first time a site uses the playbook | Through proposals that an admin accepts, from the research job, rule health and search performance; by an admin editing a rule or restoring a version |
+| Editorial guidelines | Free text: the publication's own standards, including a default line against inventing facts, quotes or sources                                                                                    | `server/src/seed/editorial-guidelines.json`, used as the default of the `editorial_guidelines` setting    | An admin edits it on the Style guide page, Editorial guidelines tab                                                                                   |
+| Style guide          | The voice profile (distilled from your posts and brand brief, with your voice notes) plus short learned notes                                                                                      | Built from your documents and posts                                                                       | Admins edit the voice and notes on the Style guide page; learned notes come from proposals an admin accepts                                           |
 
 The steps of `article.write`:
 
@@ -186,6 +186,8 @@ The steps of `article.write`:
 5. Ready. The article moves to review and a notification is raised. You see the editor's summary, every change with its reason, the claims, the notes, missed rules and the measurements. The writer's versions, before and after the SEO changes, stay in the history.
 
 Writer settings (Settings, Writing): "Let the AI editor change the draft" (on by default; off turns every edit into a note), searches by the writer (default 3, 0 turns them off), searches by the SEO specialist (default 2), the search cap per article for all three together (default 10, of which the editor uses up to three), pinned example posts and automatic image generation.
+
+Voice examples are pinned on the Style guide page, Examples tab: up to three synced posts and texts added by hand in all.
 
 Comments on a section can also be turned into a rewrite of that section. The rewrite gets the same guidelines and style guide, and the writer rules with their tiers.
 
@@ -202,7 +204,7 @@ Changing the seed data. The playbook seed is only used when a site first uses th
 
 Playbook research. Each run (job `playbook.research`, every 14 days, or "Run research now" on the Playbook page, Learning tab) reads a list of watched sources and proposes changes when what they say has changed. It does not search the web. The seed list has 25 sources: 19 official pages, 2 official feeds and 4 feeds on GEO (being cited in AI answers). You can edit the list and the rule limit on the same tab.
 
-Keeping the list current. Every 30 days (job `playbook.sources`, or "Look for new sources" on the same tab) one model call searches the web for sources the list should have and for ones it no longer needs. The app checks that each new source loads, then shows it under "Suggested sources". The list changes only when an admin accepts a suggestion, and a rejected one is not suggested again.
+Keeping the list current. Every 30 days (job `playbook.sources`, or "Look for new sources" on the Playbook page, Sources tab) one model call searches the web for sources the list should have and for ones it no longer needs. The app checks that each new source loads, then shows it under "Suggested sources". The list changes only when an admin accepts a suggestion, and a rejected one is not suggested again.
 
 - A page is compared with the text of the last run in plain code. An unchanged page costs no model call. A new or changed page gets one call to the `research` model.
 - A feed is checked for new items. One call to the `fast` model picks the few worth reading.
@@ -254,7 +256,7 @@ Schedules (Settings, Schedules). Users can change the interval (minimum one hour
 | Key                             | Default interval | On by default | What it does                                                                      |
 | ------------------------------- | ---------------- | ------------- | --------------------------------------------------------------------------------- |
 | `ideas.topup`                   | 1 day            | Yes           | Generates ideas when open ideas are below the backlog target (default 12)         |
-| `signals.rebuild`               | 7 days           | No            | Rebuilds topic clusters                                                           |
+| `signals.rebuild`               | 7 days           | No            | Rebuilds topic groups                                                             |
 | `wordpress.sync`                | 1 day            | Yes           | Syncs published posts from WordPress                                              |
 | `performance.sync`              | 1 day            | Yes           | Pulls Search Console data                                                         |
 | `performance.propose_refreshes` | 7 days           | Yes           | Proposes refresh ideas for declining posts                                        |

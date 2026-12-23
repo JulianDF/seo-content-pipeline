@@ -1,4 +1,8 @@
-import { Crosshair } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, Crosshair, RotateCcw } from "lucide-react";
+import { ApiError, api } from "../../../api/client.js";
+import { useApiErrorToast } from "../../../api/errors.js";
+import { qk } from "../../../api/keys.js";
 import { formatRelative, type MessageKey, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
@@ -9,7 +13,13 @@ import { Robot } from "../../../ui/Robot.js";
 import { StatusDot } from "../../../ui/StatusDot.js";
 import { Tag } from "../../../ui/Tag.js";
 import type { Tone } from "../../../ui/tone.js";
-import type { AppliedEditT, BlockingCommentT, EditorialReportT, PersonNoteT } from "../api.js";
+import {
+  type AppliedEditT,
+  type BlockingCommentT,
+  type EditorialReportT,
+  okSchema,
+  type PersonNoteT,
+} from "../api.js";
 import { useDraft } from "../context.js";
 import { useRuleTitles } from "../useRuleTitles.js";
 import {
@@ -48,6 +58,33 @@ export function ReviewTab() {
   const lang = detail.article.language;
   const dir = detail.article.direction;
   const ruleTitle = useRuleTitles();
+  const qc = useQueryClient();
+  const showError = useApiErrorToast();
+  const mark = useMutation({
+    mutationFn: (v: { index: number; point: BlockingCommentT; status: "open" | "handled" }) =>
+      api.patch(
+        `/api/articles/${detail.article.id}/blocking`,
+        {
+          index: v.index,
+          id: v.point.id,
+          problem: v.point.problem,
+          quote: v.point.quote,
+          generated_at: report?.generated_at ?? "",
+          status: v.status,
+        },
+        okSchema,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.articles.all() });
+    },
+    onError: (err) => {
+      const changed = err instanceof ApiError && err.code === "point_changed";
+      if (changed) void qc.invalidateQueries({ queryKey: qk.articles.detail(detail.article.id) });
+      showError(err, {
+        title: t(changed ? "draft.review.pointChanged" : "draft.review.markFailed"),
+      });
+    },
+  });
 
   const actions = (
     sectionKey: string | null,
@@ -85,31 +122,60 @@ export function ReviewTab() {
       </ContentScope>
     );
 
-  const blockingItem = (c: BlockingCommentT) => (
-    <li key={c.id} className={s.check}>
-      <div className={s.tagRow}>
-        <Tag tone="warning">{t(`draft.review.kind.${c.kind}` as MessageKey)}</Tag>
-        <Tag tone={c.status === "revised" ? "info" : "danger"}>
-          {t(`draft.review.status.${c.status}` as MessageKey)}
-        </Tag>
-      </div>
-      {quoteOf(c.quote)}
-      <p className={s.found}>
-        <span className={s.label}>{t("draft.review.problem")}</span> {c.problem}
-      </p>
-      {c.suggestion && (
-        <p className={s.why}>
-          <span className={s.label}>{t("draft.review.suggestion")}</span> {c.suggestion}
+  const blockingItem = (c: BlockingCommentT, index: number) => {
+    const handled = c.status === "handled";
+    const body = (
+      <>
+        <div className={s.tagRow}>
+          <Tag tone="warning">{t(`draft.review.kind.${c.kind}` as MessageKey)}</Tag>
+          <Tag tone={c.status === "open" ? "danger" : "info"}>
+            {t(`draft.review.status.${c.status}` as MessageKey)}
+          </Tag>
+        </div>
+        {quoteOf(c.quote)}
+        <p className={s.found}>
+          <span className={s.label}>{t("draft.review.problem")}</span> {c.problem}
         </p>
-      )}
-      {c.rule_key && (
-        <p className={s.why}>
-          <span className={s.label}>{t("draft.review.rule")}</span> {ruleTitle(c.rule_key)}
-        </p>
-      )}
-      {actions(c.section_key, c.quote, c.suggestion || c.problem, c.status === "open")}
-    </li>
-  );
+        {c.suggestion && (
+          <p className={s.why}>
+            <span className={s.label}>{t("draft.review.suggestion")}</span> {c.suggestion}
+          </p>
+        )}
+        {c.rule_key && (
+          <p className={s.why}>
+            <span className={s.label}>{t("draft.review.rule")}</span> {ruleTitle(c.rule_key)}
+          </p>
+        )}
+        {actions(c.section_key, c.quote, c.suggestion || c.problem, c.status === "open")}
+        {draft.editable && c.status !== "revised" && (
+          <div className={s.actions}>
+            <Button
+              size="sm"
+              icon={handled ? <RotateCcw /> : <Check />}
+              loading={mark.isPending && mark.variables?.index === index}
+              onClick={() => mark.mutate({ index, point: c, status: handled ? "open" : "handled" })}
+            >
+              {t(handled ? "draft.review.reopen" : "draft.review.markHandled")}
+            </Button>
+          </div>
+        )}
+      </>
+    );
+    return (
+      <li key={`${index}-${c.id}`} className={s.check}>
+        {handled ? (
+          <details>
+            <summary className={s.summary}>
+              {t("draft.review.handledSummary", { problem: c.problem })}
+            </summary>
+            <div className={s.stack}>{body}</div>
+          </details>
+        ) : (
+          body
+        )}
+      </li>
+    );
+  };
 
   const editItem = (e: AppliedEditT, i: number) => (
     <li key={i} className={s.check}>
@@ -160,6 +226,12 @@ export function ReviewTab() {
     );
   }
 
+  // The verdict is the editor's and stays as stored; the headline follows what is still open.
+  const allHandled =
+    report.verdict === "needs_person" &&
+    report.blocking.length > 0 &&
+    report.blocking.every((b) => b.status !== "open");
+
   return (
     <div className={s.stack}>
       {report.broken_links.length > 0 && (
@@ -192,11 +264,13 @@ export function ReviewTab() {
       <section className={s.stack} aria-labelledby="review-verdict">
         <h3 id="review-verdict" className={s.groupTitle}>
           <Robot as="editor" className={s.titleRobot} />
-          <StatusDot tone={VERDICT_TONE[report.verdict]}>
-            {t(`draft.review.verdict.${report.verdict}`)}
+          <StatusDot tone={allHandled ? "success" : VERDICT_TONE[report.verdict]}>
+            {t(allHandled ? "draft.review.allHandled" : `draft.review.verdict.${report.verdict}`)}
           </StatusDot>
         </h3>
-        <p className={s.muted}>{t(VERDICT_BODY[report.verdict])}</p>
+        <p className={s.muted}>
+          {t(allHandled ? "draft.review.allHandledBody" : VERDICT_BODY[report.verdict])}
+        </p>
         {report.summary && (
           <ContentScope lang={lang} dir={dir}>
             <p>{report.summary}</p>
@@ -221,7 +295,9 @@ export function ReviewTab() {
       {report.blocking.length > 0 && (
         <section className={s.stack} aria-labelledby="review-blocking">
           <h3 id="review-blocking" className={s.groupTitle}>
-            {t("draft.review.blocking", { count: report.blocking.length })}
+            {t("draft.review.blocking", {
+              count: report.blocking.filter((b) => b.status === "open").length,
+            })}
           </h3>
           <ul className={s.checkList}>{report.blocking.map(blockingItem)}</ul>
         </section>

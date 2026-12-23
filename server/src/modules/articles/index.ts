@@ -6,9 +6,11 @@ import {
   experimentTagBodySchema,
   exportQuerySchema,
   patchArticleBodySchema,
+  patchBlockingBodySchema,
   patchCommentBodySchema,
   rewriteBodySchema,
   saveContentBodySchema,
+  startRefreshBodySchema,
   versionSourceLabel,
 } from "@scp/shared/articles";
 import { and, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
@@ -23,7 +25,6 @@ import {
   playbookVersions,
   suggestions,
   users,
-  wpPosts,
 } from "../../db/schema.js";
 import { retry as retryJob } from "../../jobs/queue.js";
 import { registerHandler } from "../../jobs/runner.js";
@@ -38,11 +39,18 @@ import { roleUsable } from "../../lib/roles.js";
 import { invalidRequest } from "../../lib/validation.js";
 import { getSetting } from "../../settings/store.js";
 import { getArticleImages, toImageView } from "../images/service.js";
+import { findRankingOverlap, loadRankingIndex } from "../performance/service.js";
 import { getCurrentVersion } from "../playbook/store.js";
 import { getSiteProfile, textDirection } from "../site/profile.js";
 import type { AppModule, RouteContext } from "../types.js";
 import { frontMatter, htmlToMarkdown } from "./markdown.js";
 import { measureStoredArticle } from "./measure.js";
+import {
+  type RefreshTarget,
+  refreshOptions,
+  startRefresh,
+  WRITING_NOT_CONFIGURED,
+} from "./refresh.js";
 import { REWRITE_JOB, rewritePayloadSchema, runRewrite } from "./rewrite.js";
 import {
   type ArticleRow,
@@ -56,9 +64,7 @@ import {
   readPlan,
   readReport,
   reconcileStuck,
-  requestedWordsOf,
   secondaryKeywordsOf,
-  startingWords,
   stringList,
   WRITE_JOB,
   WRITE_TIMEOUT_SECONDS,
@@ -78,8 +84,6 @@ const MEASURED_FIELDS = new Set([
   "meta_title",
   "meta_description",
 ]);
-/** An article in one of these is still being worked on. */
-const OPEN_STATUSES: ArticleStatus[] = ["queued", "working", "outline_review", "review", "failed"];
 const DRAFT_VIEW: ArticleStatus[] = ["queued", "working", "outline_review", "review", "failed"];
 
 const notFound = { error: "not_found" } as const;
@@ -265,6 +269,14 @@ function registerRoutes(
     const b = createArticleBodySchema.safeParse(req.body);
     if (!b.success) return reply.code(400).send(invalidRequest(b));
     const siteId = await ctx.getSiteId();
+    if (!(await roleUsable(ctx, siteId, "writing"))) {
+      return reply.code(409).send(WRITING_NOT_CONFIGURED);
+    }
+    // The same detection as for an idea of one's own: never a silent second article.
+    if (b.data.target_keyword && !b.data.allow_overlap) {
+      const overlap = findRankingOverlap(await loadRankingIndex(db, siteId), b.data.target_keyword);
+      if (overlap) return reply.code(409).send({ error: "keyword_ranks", overlap });
+    }
     const profile = await getSiteProfile(db, siteId);
     const pv = await getCurrentVersion(db, siteId);
     const writer = await getSetting(db, siteId, "writer_settings");
@@ -279,7 +291,8 @@ function registerRoutes(
         language: b.data.language ?? profile.language,
         playbookVersionId: pv.id,
         attributes: {
-          target_word_count: writer.default_words,
+          target_word_count: b.data.target_words ?? writer.default_words,
+          ...(b.data.writer_notes ? { writer_notes: b.data.writer_notes } : {}),
           ...(b.data.angle ? { brief_angle: b.data.angle } : {}),
           ...(b.data.language ? { language_override: b.data.language } : {}),
         },
@@ -565,112 +578,37 @@ function registerRoutes(
     };
   });
 
-  // ---- refresh a pushed article ----
+  // ---- refresh a published post ----
 
-  app.post("/api/articles/:id/refresh", pre, async (req, reply) => {
-    const l = await load(req, reply);
-    if (!l) return;
-    const { article, siteId } = l;
-    if (article.status !== "pushed" || article.wpPostId === null) {
-      return reply.code(409).send({ error: "not_pushed", status: article.status });
-    }
-    const [post] = await db
-      .select()
-      .from(wpPosts)
-      .where(and(eq(wpPosts.siteId, siteId), eq(wpPosts.wpId, article.wpPostId)))
-      .limit(1);
-    if (!post) {
-      return reply.code(409).send({
-        error: "post_not_synced",
-        message:
-          "The WordPress post of this article is not among the synced posts yet. Sync WordPress, then try again.",
-      });
-    }
-    const current = await getCurrentVersionRow(db, article);
-    if (!current) return reply.code(409).send({ error: "no_content" });
-    const writer = await getSetting(db, siteId, "writer_settings");
-    const created = await db.transaction(async (tx) => {
-      // One open refresh per post: lock the post row so two requests cannot both pass.
-      await tx.execute(
-        sql`select id from wp_posts where id = ${post.id} and site_id = ${siteId} for update`,
-      );
-      const [open] = await tx
-        .select({ id: articles.id, status: articles.status })
-        .from(articles)
-        .where(
-          and(
-            eq(articles.siteId, siteId),
-            eq(articles.kind, "refresh"),
-            eq(articles.refreshPostId, post.id),
-            inArray(articles.status, OPEN_STATUSES),
-          ),
-        )
-        .limit(1);
-      if (open) return { open };
-      const pv = await getCurrentVersion(tx as unknown as typeof db, siteId);
-      const attrs = article.attributes ?? {};
-      const [row] = await tx
-        .insert(articles)
-        .values({
-          siteId,
-          kind: "refresh",
-          refreshPostId: post.id,
-          ideaId: article.ideaId,
-          title: article.title,
-          slug: article.slug,
-          targetKeyword: article.targetKeyword,
-          language: article.language,
-          excerpt: article.excerpt,
-          metaTitle: article.metaTitle,
-          metaDescription: article.metaDescription,
-          playbookVersionId: pv.id,
-          attributes: {
-            refresh_of_article_id: article.id,
-            ...(Array.isArray(attrs.secondary_keywords)
-              ? { secondary_keywords: attrs.secondary_keywords }
-              : {}),
-            target_word_count: startingWords(
-              requestedWordsOf(article) ?? writer.default_words,
-              post.wordCount,
-            ),
-          },
-        })
-        .returning();
-      if (!row) throw new Error("article insert returned no row");
-      // Pre-filled from the current text, so the writer does not import the post again and the
-      // diff shows what the refresh changed.
-      await addVersion(tx, {
-        siteId,
-        articleId: row.id,
-        html: sanitizeArticleHtml(current.html),
-        source: "import",
-        note: `Copied from the pushed article (version ${current.number})`,
-        createdBy: req.user?.id ?? null,
-      });
-      return { row };
+  // Both ways in (a pushed article, or any synced post) share one dialog and one implementation.
+  const refreshRoutes = [
+    { url: "/api/articles/:id/refresh", param: "id", by: "article" },
+    { url: "/api/posts/:wpPostId/refresh", param: "wpPostId", by: "post" },
+  ] as const;
+  for (const route of refreshRoutes) {
+    const targetOf = (params: unknown): RefreshTarget | null => {
+      const id = z.uuid().safeParse((params as Record<string, unknown>)[route.param]);
+      return id.success ? { by: route.by, id: id.data } : null;
+    };
+
+    app.get(route.url, pre, async (req, reply) => {
+      const target = targetOf(req.params);
+      const options = target && (await refreshOptions(ctx, await ctx.getSiteId(), target));
+      return options ?? reply.code(404).send(notFound);
     });
-    if ("open" in created && created.open) {
-      return reply
-        .code(409)
-        .send({ error: "refresh_open", article_id: created.open.id, status: created.open.status });
-    }
-    if (!("row" in created) || !created.row) throw new Error("refresh not created");
-    const job = await enqueueWrite(siteId, created.row.id, req.user?.id);
-    await recordEvent(db, {
-      siteId,
-      type: "article.created",
-      subjectType: "article",
-      subjectId: created.row.id,
-      actorUserId: req.user?.id ?? null,
-      data: {
-        source: "refresh",
-        refresh_of_article_id: article.id,
-        wp_post_id: article.wpPostId,
-        job_id: job.id,
-      },
+
+    app.post(route.url, pre, async (req, reply) => {
+      const b = startRefreshBodySchema.safeParse(req.body ?? {});
+      if (!b.success) return reply.code(400).send(invalidRequest(b));
+      const target = targetOf(req.params);
+      if (!target) return reply.code(404).send(notFound);
+      const result = await startRefresh(ctx, await ctx.getSiteId(), target, b.data, {
+        enqueueWrite,
+        userId: req.user?.id,
+      });
+      return reply.code(result.statusCode).send(result.body);
     });
-    return reply.code(202).send({ id: created.row.id, job_id: job.id });
-  });
+  }
 
   // ---- content ----
 
@@ -1037,6 +975,59 @@ function registerRoutes(
     return reply.code(204).send();
   });
 
+  // ---- the editor's open points ----
+
+  app.patch("/api/articles/:id/blocking", pre, async (req, reply) => {
+    const l = await load(req, reply);
+    if (!l) return;
+    const b = patchBlockingBodySchema.safeParse(req.body);
+    if (!b.success) return reply.code(400).send(invalidRequest(b));
+    const { siteId } = l;
+    const { index, status } = b.data;
+    const mine = and(eq(articles.id, l.article.id), eq(articles.siteId, siteId));
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from articles where id = ${l.article.id} and site_id = ${siteId} for update`,
+      );
+      const fresh = await getArticle(tx, siteId, l.article.id);
+      if (!fresh) return { error: "not_found" as const };
+      if (!EDITABLE.includes(fresh.status)) return { error: "not_editable" as const };
+      const report = readReport(fresh.editorialReport);
+      const point = report?.blocking[index];
+      if (
+        !report ||
+        !point ||
+        report.generated_at !== b.data.generated_at ||
+        point.id !== b.data.id ||
+        point.problem !== b.data.problem ||
+        point.quote !== b.data.quote ||
+        point.status === "revised"
+      ) {
+        return { error: "point_changed" as const };
+      }
+      if (point.status === status) return { changed: false };
+      // Only this one field of the stored report changes. The oldest reports name the list
+      // `unresolved_comments`.
+      const stored = structuredClone(fresh.editorialReport) as Record<string, unknown>;
+      const key = Array.isArray(stored.rounds) ? "unresolved_comments" : "blocking";
+      const list = stored[key] as Record<string, unknown>[];
+      list[index] = { ...list[index], status };
+      await tx.update(articles).set({ editorialReport: stored }).where(mine);
+      await recordEvent(tx as unknown as typeof db, {
+        siteId,
+        type: status === "handled" ? "article.point_handled" : "article.point_reopened",
+        subjectType: "article",
+        subjectId: fresh.id,
+        actorUserId: req.user?.id ?? null,
+        data: { index, point_id: point.id, kind: point.kind },
+      });
+      return { changed: true };
+    });
+    if (result.error === "not_found") return reply.code(404).send(notFound);
+    if (result.error) return reply.code(409).send({ error: result.error });
+    return { status };
+  });
+
   // ---- rewrite and suggestions ----
 
   app.post("/api/articles/:id/rewrite", pre, async (req, reply) => {
@@ -1389,6 +1380,59 @@ function registerRoutes(
       data: { job_id: job.id, resumed_job: again !== null },
     });
     return reply.code(202).send({ job_id: job.id, resumed: again !== null });
+  });
+
+  /** A failed article that has text goes to review as it is, without running the writer again. */
+  app.post("/api/articles/:id/continue", pre, async (req, reply) => {
+    const l = await load(req, reply);
+    if (!l) return;
+    const { siteId } = l;
+    await reconcileStuck(db, siteId, [l.article]);
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from articles where id = ${l.article.id} and site_id = ${siteId} for update`,
+      );
+      const fresh = await getArticle(tx, siteId, l.article.id);
+      if (!fresh) return { error: "not_found" as const };
+      if (fresh.status !== "failed") return { error: "not_failed" as const };
+      if (!(await getCurrentVersionRow(tx, fresh))) return { error: "no_content" as const };
+      const [active] = await tx
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.siteId, siteId),
+            eq(jobs.subjectType, "article"),
+            eq(jobs.subjectId, fresh.id),
+            inArray(jobs.type, [WRITE_JOB, REWRITE_JOB]),
+            inArray(jobs.status, ["queued", "running"]),
+          ),
+        )
+        .limit(1);
+      if (active) return { error: "job_running" as const };
+      // The failure is over: drop its message and keep the rest of the stored report.
+      let report = fresh.editorialReport;
+      if (report && typeof report === "object") {
+        const { error: _error, ...rest } = report as Record<string, unknown>;
+        report = rest;
+      }
+      await tx
+        .update(articles)
+        .set({ status: "review", editorialReport: report, updatedAt: new Date() })
+        .where(and(eq(articles.id, fresh.id), eq(articles.siteId, siteId)));
+      await recordEvent(tx as unknown as typeof db, {
+        siteId,
+        type: "article.continued",
+        subjectType: "article",
+        subjectId: fresh.id,
+        actorUserId: req.user?.id ?? null,
+        data: { from_status: "failed", version_id: fresh.currentVersionId },
+      });
+      return {};
+    });
+    if (result.error === "not_found") return reply.code(404).send(notFound);
+    if (result.error) return reply.code(409).send({ error: result.error });
+    return { status: "review" };
   });
 
   app.post("/api/articles/:id/archive", pre, async (req, reply) => {

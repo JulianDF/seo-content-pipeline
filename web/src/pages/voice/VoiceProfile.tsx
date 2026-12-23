@@ -1,21 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../../../../api/client.js";
-import { qk } from "../../../../api/keys.js";
-import { formatRelative, t } from "../../../../i18n/t.js";
-import { Banner } from "../../../../ui/Banner.js";
-import { Button } from "../../../../ui/Button.js";
-import { ContentScope } from "../../../../ui/ContentScope.js";
-import { Field } from "../../../../ui/Field.js";
-import { Link } from "../../../../ui/Link.js";
-import { Skeleton } from "../../../../ui/Skeleton.js";
-import { Tag } from "../../../../ui/Tag.js";
-import { Textarea } from "../../../../ui/Textarea.js";
-import { useToast } from "../../../../ui/Toast.js";
-import { describeError, Group, SectionLoading, useAction } from "../../common.js";
-import s from "../../common.module.css";
-import { JobRunner } from "../../JobRunner.js";
-import { jobStartedSchema, setupStatusSchema, voiceSchema } from "../../schemas.js";
+import { api } from "../../api/client.js";
+import { qk } from "../../api/keys.js";
+import { useUnsaved } from "../../hooks/useUnsaved.js";
+import { formatRelative, t } from "../../i18n/t.js";
+import { Banner } from "../../ui/Banner.js";
+import { Button } from "../../ui/Button.js";
+import { ContentScope } from "../../ui/ContentScope.js";
+import { Field } from "../../ui/Field.js";
+import { Link } from "../../ui/Link.js";
+import { Skeleton } from "../../ui/Skeleton.js";
+import { Tag } from "../../ui/Tag.js";
+import { Textarea } from "../../ui/Textarea.js";
+import { useToast } from "../../ui/Toast.js";
+import { describeError, SectionLoading, useAction } from "../settings/common.js";
+import s from "../settings/common.module.css";
+import { JobRunner } from "../settings/JobRunner.js";
+import { jobStartedSchema, setupStatusSchema, voiceSchema } from "../settings/schemas.js";
+import v from "./voice.module.css";
 
 const SOURCE = {
   upload: "settings.doc.source.upload",
@@ -23,7 +25,7 @@ const SOURCE = {
   generated: "settings.doc.source.generated",
 } as const;
 
-export function Voice({ canEdit, language }: { canEdit: boolean; language: string }) {
+export function VoiceProfile({ canEdit, language }: { canEdit: boolean; language: string }) {
   const voice = useQuery({
     queryKey: qk.settings.item("voice"),
     queryFn: ({ signal }) => api.get("/api/voice", voiceSchema, { signal }),
@@ -36,11 +38,11 @@ export function Voice({ canEdit, language }: { canEdit: boolean; language: strin
   const profile = voice.data?.profile ?? null;
 
   return (
-    <Group
-      id="voice"
-      title={t("settings.voice.title")}
-      description={t("settings.voice.description")}
-    >
+    <section className={v.section} aria-labelledby="voice-profile-heading">
+      <h2 id="voice-profile-heading" className={v.heading}>
+        {t("styleGuide.voice.title")}
+      </h2>
+      <p className={v.muted}>{t("styleGuide.voice.description")}</p>
       {voice.isPending ? (
         <SectionLoading>
           <Skeleton lines={4} />
@@ -48,7 +50,7 @@ export function Voice({ canEdit, language }: { canEdit: boolean; language: strin
       ) : voice.isError ? (
         <Banner
           tone="danger"
-          title={t("settings.voice.loadFailed")}
+          title={t("styleGuide.voice.loadFailed")}
           action={
             <Button size="sm" onClick={() => void voice.refetch()}>
               {t("common.retry")}
@@ -68,27 +70,28 @@ export function Voice({ canEdit, language }: { canEdit: boolean; language: strin
       {canEdit && (
         <JobRunner
           trackKey="settings:voice:distill"
-          title={t("settings.voice.learning")}
-          steps={[{ name: "distill", label: t("settings.voice.step.read") }]}
+          title={t("styleGuide.voice.learning")}
+          invalidate={[qk.settings.all(), qk.styleGuide.all()]}
+          steps={[{ name: "distill", label: t("styleGuide.voice.step.read") }]}
           disabled={!modelUsable}
           disabledReason={
             <>
-              {t("settings.voice.needsModel")}{" "}
+              {t("styleGuide.voice.needsModel")}{" "}
               <Link to="/settings/models">{t("settings.goto.models")}</Link>
             </>
           }
           actions={[
             {
               id: "distill",
-              label: t("settings.voice.learn"),
+              label: t("styleGuide.voice.learn"),
               start: async () =>
                 (await api.post("/api/voice/distill", {}, jobStartedSchema)).job_id,
             },
           ]}
         />
       )}
-      {canEdit && <p className={s.muted}>{t("settings.voice.learn.help")}</p>}
-    </Group>
+      {canEdit && <p className={s.muted}>{t("styleGuide.voice.learn.help")}</p>}
+    </section>
   );
 }
 
@@ -111,9 +114,10 @@ function VoiceEditor({
   const toast = useToast();
   const qc = useQueryClient();
   const dirty = content !== (profile?.content ?? "");
+  useUnsaved(canEdit && dirty);
 
   if (!profile && !canEdit) {
-    return <p className={s.muted}>{t("settings.voice.none")}</p>;
+    return <p className={s.muted}>{t("styleGuide.voice.none")}</p>;
   }
 
   async function save() {
@@ -124,11 +128,12 @@ function VoiceEditor({
           { content, ...(profile ? { title: profile.title } : {}) },
           voiceSchema,
         ),
-      { title: t("settings.voice.saveFailed") },
+      { title: t("styleGuide.voice.saveFailed") },
     );
     if (res.ok) {
-      toast.show({ tone: "success", title: t("settings.voice.saved") });
+      toast.show({ tone: "success", title: t("styleGuide.voice.saved") });
       void qc.invalidateQueries({ queryKey: qk.settings.all() });
+      void qc.invalidateQueries({ queryKey: qk.styleGuide.all() });
     }
   }
 
@@ -150,11 +155,11 @@ function VoiceEditor({
           </span>
         </p>
       ) : (
-        <p className={s.muted}>{t("settings.voice.none")}</p>
+        <p className={s.muted}>{t("styleGuide.voice.none")}</p>
       )}
       <Field
-        label={t("settings.voice.field")}
-        help={canEdit ? t("settings.voice.field.help") : undefined}
+        label={t("styleGuide.voice.field")}
+        help={canEdit ? t("styleGuide.voice.field.help") : undefined}
       >
         <ContentScope lang={language}>
           <Textarea
@@ -174,11 +179,11 @@ function VoiceEditor({
             loading={pending}
             disabled={!dirty || content.trim() === ""}
           >
-            {t("settings.voice.save")}
+            {t("styleGuide.voice.save")}
           </Button>
           {dirty && (
             <Button onClick={() => setContent(profile?.content ?? "")}>
-              {t("settings.site.discard")}
+              {t("styleGuide.discard")}
             </Button>
           )}
         </div>

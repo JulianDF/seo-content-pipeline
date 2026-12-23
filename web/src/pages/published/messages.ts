@@ -86,6 +86,16 @@ export const publishedMessages = {
   "published.change.clicks": "{n} clicks",
 
   // fallback lists
+  "published.notLive.title": "In WordPress, not yet published",
+  "published.notLive.note":
+    "Publish these in WordPress. This list updates after the next WordPress sync.",
+  "published.notLive.open": "Open in WordPress",
+  "published.notLive.state.refresh_waiting": "Refresh waiting as a revision of the published post",
+  "published.notLive.state.refresh_draft": "Refresh saved as a separate draft",
+  "published.notLive.state.removed": "Was published, not found at the last full sync",
+  "published.notLive.showAll": "Show all {count}",
+  "published.notLive.showFewer": "Show fewer",
+  "published.notLive.loadFailed": "Could not load the articles that are not yet published",
   "published.fallback.articles": "Articles pushed to WordPress",
   "published.fallback.posts": "Posts synced from WordPress",
   "published.fallback.articlesEmpty": "No article has been pushed yet.",
@@ -101,14 +111,23 @@ export const publishedMessages = {
   "published.detail.back": "All published posts",
   "published.detail.live": "Open the live post",
   "published.detail.draft": "Open the draft",
-  "published.detail.refresh": "Propose a refresh",
-  "published.detail.refreshHelp":
-    "Adds a refresh idea for this post to the Ideas page, with the numbers behind it.",
-  "published.detail.refresh.done": "Refresh idea added",
-  "published.detail.refresh.view": "Open Ideas",
-  "published.detail.refresh.failed": "Could not propose a refresh",
-  "apiError.refresh_already_open":
-    "A refresh for this post is already open. Finish or dismiss it on the Ideas page first.",
+  "refresh.action": "Refresh this article",
+  "refresh.description":
+    "The writer updates the published post. You review it before it is pushed.",
+  "refresh.failed": "Could not start the refresh",
+  "refresh.loadFailed": "Could not check the post",
+  "refresh.open": "A refresh of this post is already open.",
+  "refresh.openIt": "Open it",
+  "refresh.notPushed": "Only a pushed article can be refreshed.",
+  "refresh.post_not_synced":
+    "The WordPress post is not among the synced posts yet. Sync WordPress, then try again.",
+  "refresh.post_not_published":
+    "This post is not published yet. Publish it in WordPress, then sync WordPress.",
+  "refresh.next":
+    "Next: publish it in WordPress. After the next WordPress sync you can refresh it here.",
+  "refresh.noModel": "No model is ready for writing. Choose one in Settings.",
+  "refresh.noModel.editor": "No model is ready for writing. Ask an admin to set one up.",
+  "refresh.openModels": "Open model settings",
   "published.tags.title": "Experiment groups",
   "published.tags.help":
     "For experiments that compare custom groups: name the group this article belongs to. The experiment compares articles by that name.",

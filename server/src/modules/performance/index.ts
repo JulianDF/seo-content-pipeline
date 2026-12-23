@@ -15,7 +15,6 @@ import {
   type SearchConsoleClient,
   SearchConsoleError,
 } from "../../connectors/search-console/client.js";
-import type { Db } from "../../db/client.js";
 import { articles, searchMetrics, wpPosts } from "../../db/schema.js";
 import { registerHandler } from "../../jobs/runner.js";
 import {
@@ -39,12 +38,7 @@ import {
   listExperiments,
 } from "./experiments.js";
 import { lengthBands } from "./length-bands.js";
-import {
-  PROPOSE_JOB,
-  proposePayloadSchema,
-  proposeRefreshForPost,
-  runProposeRefreshes,
-} from "./refresh.js";
+import { PROPOSE_JOB, proposePayloadSchema, runProposeRefreshes } from "./refresh.js";
 import {
   clientFor,
   getDataEnd,
@@ -53,10 +47,10 @@ import {
   getRankingQueries,
   getSearchConsoleClient,
   type PagePerformance,
-  refreshBlockedPosts,
 } from "./service.js";
 import { confidenceFor } from "./stats.js";
 import { runSync, SYNC_JOB, syncPayloadSchema } from "./sync.js";
+import { getUnpublishedArticles } from "./unpublished.js";
 
 export { getArticleOutcomes, getPagePerformance, getRankingQueries } from "./service.js";
 
@@ -274,6 +268,10 @@ const mod: AppModule = {
       };
     });
 
+    app.get("/api/performance/unpublished", user, async () => ({
+      articles: await getUnpublishedArticles(db, await ctx.getSiteId()),
+    }));
+
     app.get("/api/performance/pages", user, async (req, reply) => {
       const q = pagesQuerySchema.safeParse(req.query);
       if (!q.success) return reply.code(400).send(invalidRequest(q));
@@ -399,45 +397,6 @@ const mod: AppModule = {
         data_end: dataEnd,
         note: SCOPE_NOTE,
       };
-    });
-
-    app.post("/api/performance/pages/:wpPostId/propose-refresh", user, async (req, reply) => {
-      const p = wpPostParamsSchema.safeParse(req.params);
-      if (!p.success) return reply.code(400).send(invalidRequest(p));
-      const siteId = await ctx.getSiteId();
-      const [page] = await getPagePerformance(db, siteId, { days: 28, postIds: [p.data.wpPostId] });
-      if (!page) return reply.code(404).send({ error: "not_found" });
-      const clicksLost = Math.max(0, page.previous.clicks - page.clicks);
-      const declining = {
-        ...page,
-        clicks_lost: clicksLost,
-        relative_drop:
-          page.previous.clicks > 0
-            ? Math.round((clicksLost / page.previous.clicks) * 10_000) / 10_000
-            : 0,
-      };
-      // One request at a time per post: the check and the insert run under a transaction lock,
-      // so two clicks cannot both create an idea. The exclusions are the ones decline detection
-      // uses for open work (an open or accepted idea, a refresh article still in progress).
-      const idea = await db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`refresh:${siteId}:${page.wp_post_id}`}, 0))`,
-        );
-        const blocked = await refreshBlockedPosts(
-          tx as unknown as Db,
-          siteId,
-          [page.wp_post_id],
-          new Date(),
-          { cooldown: false },
-        );
-        if (blocked.has(page.wp_post_id)) return null;
-        return proposeRefreshForPost(tx as unknown as Db, siteId, declining, {
-          source: "performance_manual",
-          ...(req.user ? { actorUserId: req.user.id } : {}),
-        });
-      });
-      if (!idea) return reply.code(409).send({ error: "refresh_already_open" });
-      return reply.code(201).send(idea);
     });
 
     app.get("/api/performance/pages/:wpPostId/before-after", user, async (req, reply) => {

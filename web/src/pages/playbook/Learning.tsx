@@ -33,9 +33,7 @@ import {
 } from "./api.js";
 import { humaniseDimensions } from "./dimensions.js";
 import s from "./Learning.module.css";
-import { SuggestedSources } from "./SuggestedSources.js";
 import shared from "./shared.module.css";
-import { WatchList } from "./WatchList.js";
 
 const DAY_MS = 86_400_000;
 
@@ -48,7 +46,7 @@ function Loading() {
   );
 }
 
-function RunJob({
+export function RunJob({
   trackKey,
   label,
   title,
@@ -290,8 +288,7 @@ export function Learning({
   const researchPending = useProposalList("pending");
   const researchDeclined = useProposalList("declined");
   const showError = useApiErrorToast();
-  const { deleteNote, approveNote, runResearch, runSourceSearch, runLearning } =
-    usePlaybookMutations();
+  const { deleteNote, approveNote, runResearch, runLearning } = usePlaybookMutations();
   const [openCat, setOpenCat] = useState<{ category: string | null } | null>(null);
   const [removing, setRemoving] = useState<IdeaNote | null>(null);
 
@@ -327,11 +324,6 @@ export function Learning({
   // The steps that read sources (page:1, feed:1, item:1) depend on the watch list, so they are
   // shown as the server reports them.
   const researchSteps: PlannedStep[] = [{ name: "save", label: t("playbook.learning.step.save") }];
-  const sourceSteps: PlannedStep[] = [
-    { name: "search", label: t("playbook.sources.step.search") },
-    { name: "check", label: t("playbook.sources.step.check") },
-    { name: "save", label: t("playbook.sources.step.save") },
-  ];
   const learnSteps: PlannedStep[] = [
     { name: "group", label: t("playbook.learning.step.group") },
     { name: "create_proposal", label: t("playbook.learning.step.proposal") },
@@ -480,27 +472,6 @@ export function Learning({
           </div>
           <p className={shared.muted}>{t("playbook.learning.runHelp")}</p>
         </div>
-      </section>
-
-      <section className={shared.stack} aria-labelledby="learning-research">
-        <h2 id="learning-research" className={shared.heading}>
-          {t("playbook.research.heading")}
-        </h2>
-        <p className={shared.muted}>{t("playbook.research.help")}</p>
-        <SuggestedSources
-          isAdmin={isAdmin}
-          run={
-            <RunJob
-              trackKey="playbook:sources"
-              label={t("playbook.sources.run")}
-              title={t("playbook.sources.job")}
-              steps={sourceSteps}
-              start={runSourceSearch}
-              isAdmin={isAdmin}
-            />
-          }
-        />
-        <WatchList isAdmin={isAdmin} />
       </section>
 
       <section className={shared.stack} aria-labelledby="learning-obs">

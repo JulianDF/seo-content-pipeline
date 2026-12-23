@@ -109,8 +109,8 @@ describe("target_words and writer_notes", () => {
   it("validates range and length", async () => {
     const id = await seedIdea(t, { title: "Valid idea" });
     for (const body of [
-      { title: "Valid title", target_words: 199 },
-      { title: "Valid title", target_words: 5001 },
+      { title: "Valid title", target_words: 149 },
+      { title: "Valid title", target_words: 8001 },
       { title: "Valid title", target_words: 900.5 },
       { title: "Valid title", target_words: "900" },
       { title: "Valid title", writer_notes: "x".repeat(2001) },

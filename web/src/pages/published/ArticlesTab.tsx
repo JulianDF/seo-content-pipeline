@@ -22,9 +22,11 @@ import {
   usePushedArticles,
   useSummary,
   useSyncedPosts,
+  useUnpublished,
 } from "./api.js";
 import { Change } from "./Change.js";
 import { formatCtr, formatPosition } from "./format.js";
+import { NotLive } from "./NotLive.js";
 import { filterAndSortRows } from "./rows.js";
 import { Summary } from "./Summary.js";
 import type { ListState } from "./state.js";
@@ -35,6 +37,11 @@ const SETTINGS_PATH = "/settings/performance";
 function FallbackLists({ lang }: { lang: string }) {
   const articles = usePushedArticles(true);
   const posts = useSyncedPosts(true);
+  // Articles listed as not yet published are not repeated here.
+  const notLive = useUnpublished();
+  const notLiveIds = new Set(notLive.data?.articles.map((a) => a.id));
+  const live = articles.data?.articles.filter((a) => !notLiveIds.has(a.id)) ?? [];
+  const allAbove = live.length === 0 && (articles.data?.articles.length ?? 0) > 0;
   const nothing =
     articles.data?.articles.length === 0 &&
     posts.data?.posts.length === 0 &&
@@ -52,33 +59,35 @@ function FallbackLists({ lang }: { lang: string }) {
   }
   return (
     <div className={s.fallback}>
-      <section aria-labelledby="pub-fb-articles">
-        <h2 id="pub-fb-articles" className={s.sectionTitle}>
-          {t("published.fallback.articles")}
-        </h2>
-        {articles.isPending ? (
-          <Skeleton lines={3} />
-        ) : articles.isError ? (
-          <p className={s.error}>{t("published.table.loadFailed")}</p>
-        ) : articles.data.articles.length === 0 ? (
-          <p className={s.muted}>{t("published.fallback.articlesEmpty")}</p>
-        ) : (
-          <List aria-label={t("published.fallback.articles")}>
-            {articles.data.articles.map((a) => (
-              <ListItem
-                key={a.id}
-                href={`/drafts/${a.id}`}
-                title={
-                  <ContentScope lang={lang} as="span">
-                    {a.title}
-                  </ContentScope>
-                }
-                meta={t("published.fallback.pushed", { when: formatRelative(a.updated_at) })}
-              />
-            ))}
-          </List>
-        )}
-      </section>
+      {!allAbove && (
+        <section aria-labelledby="pub-fb-articles">
+          <h2 id="pub-fb-articles" className={s.sectionTitle}>
+            {t("published.fallback.articles")}
+          </h2>
+          {articles.isPending || notLive.isPending ? (
+            <Skeleton lines={3} />
+          ) : articles.isError ? (
+            <p className={s.error}>{t("published.table.loadFailed")}</p>
+          ) : live.length === 0 ? (
+            <p className={s.muted}>{t("published.fallback.articlesEmpty")}</p>
+          ) : (
+            <List aria-label={t("published.fallback.articles")}>
+              {live.map((a) => (
+                <ListItem
+                  key={a.id}
+                  href={`/drafts/${a.id}`}
+                  title={
+                    <ContentScope lang={lang} as="span">
+                      {a.title}
+                    </ContentScope>
+                  }
+                  meta={t("published.fallback.pushed", { when: formatRelative(a.updated_at) })}
+                />
+              ))}
+            </List>
+          )}
+        </section>
+      )}
       <section aria-labelledby="pub-fb-posts">
         <h2 id="pub-fb-posts" className={s.sectionTitle}>
           {t("published.fallback.posts")}
@@ -200,6 +209,8 @@ export function ArticlesTab({ state }: { state: ListState }) {
 
   return (
     <div className={s.root}>
+      <NotLive lang={lang} />
+
       <Summary />
 
       {summary.isSuccess && !connected && (

@@ -19,7 +19,7 @@ describe("the write window", () => {
   });
 
   it("refuses a length outside the limits", () => {
-    expect(["199", "5001", "x"].map(parseLength)).toEqual([undefined, undefined, undefined]);
-    expect(["200", "5000", ""].map(parseLength)).toEqual([200, 5000, null]);
+    expect(["149", "8001", "x"].map(parseLength)).toEqual([undefined, undefined, undefined]);
+    expect(["150", "8000", ""].map(parseLength)).toEqual([150, 8000, null]);
   });
 });

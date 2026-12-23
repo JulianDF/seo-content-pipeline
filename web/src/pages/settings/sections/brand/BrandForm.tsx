@@ -8,6 +8,7 @@ import {
 } from "@scp/shared/brand";
 import { useState } from "react";
 import { api } from "../../../../api/client.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { t } from "../../../../i18n/t.js";
 import { Button } from "../../../../ui/Button.js";
 import { Field } from "../../../../ui/Field.js";
@@ -31,6 +32,7 @@ export function BrandForm({ brand }: { brand: BrandDto }) {
   const accentValid = HEX_COLOR.test(accent);
   const accentOk = accentValid && checkAccent(accent).ok;
   const dirty = name !== brand.name || accent.toLowerCase() !== brand.accent;
+  useUnsaved(dirty);
   const canSave = dirty && nameResult.success && accentOk;
 
   function onHex(value: string) {

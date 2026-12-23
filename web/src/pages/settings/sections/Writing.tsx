@@ -5,8 +5,10 @@ import {
 } from "@scp/shared/articles";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import { api } from "../../../api/client.js";
 import { qk } from "../../../api/keys.js";
+import { useUnsaved } from "../../../hooks/useUnsaved.js";
 import { formatNumber, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
@@ -14,55 +16,52 @@ import { Field } from "../../../ui/Field.js";
 import { Link } from "../../../ui/Link.js";
 import { Skeleton } from "../../../ui/Skeleton.js";
 import { Switch } from "../../../ui/Switch.js";
-import { Textarea } from "../../../ui/Textarea.js";
 import { TextInput } from "../../../ui/TextInput.js";
 import { useToast } from "../../../ui/Toast.js";
 import { parseLength } from "../../ideas/LengthField.js";
-import { describeError, Group, SectionLoading, SectionPage, useAction } from "../common.js";
-import s from "../common.module.css";
 import {
-  editorialGuidelinesSettingSchema,
-  setupStatusSchema,
-  type WriterSettingValue,
-  writerSettingSchema,
-} from "../schemas.js";
-import { ExamplePosts } from "./ExamplePosts.js";
+  describeError,
+  Group,
+  MovedToStyleGuide,
+  SectionLoading,
+  SectionPage,
+  useAction,
+} from "../common.js";
+import s from "../common.module.css";
+import { setupStatusSchema, type WriterSettingValue } from "../schemas.js";
+import { getWriterSettings, saveWriterSettings } from "../writer.js";
 
 export default function Writing() {
+  // Old links to the example posts and guidelines, which were part of this section.
+  const { hash } = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
   const { run, pending: savingWriter } = useAction();
   const writer = useQuery({
     queryKey: qk.settings.item("writer"),
-    queryFn: ({ signal }) =>
-      api.get("/api/settings/writer_settings", writerSettingSchema, { signal }),
+    queryFn: ({ signal }) => getWriterSettings(signal),
   });
   const status = useQuery({
     queryKey: qk.settings.item("setup-status"),
     queryFn: ({ signal }) => api.get("/api/site/setup-status", setupStatusSchema, { signal }),
   });
 
-  // Every field is always sent: the server replaces the whole value.
   async function saveWriter(patch: Partial<WriterSettingValue>) {
-    if (!writer.data) return;
-    const res = await run(
-      () =>
-        api.put(
-          "/api/settings/writer_settings",
-          { value: { ...writer.data.value, ...patch } },
-          writerSettingSchema,
-        ),
-      { title: t("settings.writing.saveFailed") },
-    );
+    const res = await run(() => saveWriterSettings(patch), {
+      title: t("settings.writing.saveFailed"),
+    });
     if (res.ok) {
       toast.show({ tone: "success", title: t("settings.writing.saved") });
-      void qc.invalidateQueries({ queryKey: qk.settings.item("writer") });
+      qc.setQueryData(qk.settings.item("writer"), res.value);
       // The write window on the Ideas page opens with the default length.
       if (patch.default_words !== undefined)
         void qc.invalidateQueries({ queryKey: qk.ideas.all() });
     }
   }
   const setImages = (on: boolean) => saveWriter({ auto_generate_images: on });
+  if (hash === "#examples" || hash === "#guidelines") {
+    return <Navigate to={`/style-guide?tab=${hash.slice(1)}`} replace />;
+  }
 
   const failed = writer.isError;
   return (
@@ -138,18 +137,7 @@ export default function Writing() {
             pending={savingWriter}
             onSave={saveWriter}
           />
-          <Group
-            id="examples"
-            title={t("settings.writing.examples.group")}
-            description={t("settings.writing.examples.description")}
-          >
-            <ExamplePosts
-              selected={writer.data.value.exemplar_post_ids}
-              disabled={savingWriter}
-              onChange={(ids) => void saveWriter({ exemplar_post_ids: ids })}
-            />
-          </Group>
-          <Guidelines />
+          <MovedToStyleGuide />
         </>
       )}
     </SectionPage>
@@ -169,6 +157,7 @@ function DefaultLength({
   const [text, setText] = useState(String(saved));
   const words = parseLength(text) ?? null;
   const dirty = text !== String(saved);
+  useUnsaved(dirty);
   return (
     <>
       <Field
@@ -232,10 +221,13 @@ function Research({
   const capN = Number(cap);
   const capValid =
     cap.trim() !== "" && Number.isInteger(capN) && capN >= 0 && capN <= MAX_SEARCH_CAP_PER_ARTICLE;
+  // Compared as numbers, so that "05" saved as 5 does not stay unsaved.
+  const differs = (text: string, saved: number) => text.trim() === "" || Number(text) !== saved;
   const dirty =
-    searches !== String(value.searches_per_article) ||
-    seo !== String(value.seo_searches_per_article) ||
-    cap !== String(value.search_cap_per_article);
+    differs(searches, value.searches_per_article) ||
+    differs(seo, value.seo_searches_per_article) ||
+    differs(cap, value.search_cap_per_article);
+  useUnsaved(dirty);
   const revert = () => {
     setSearches(String(value.searches_per_article));
     setSeo(String(value.seo_searches_per_article));
@@ -318,109 +310,5 @@ function Research({
         </div>
       </div>
     </Group>
-  );
-}
-
-/** The site's editorial guidelines: free text the writer and the editor both read. */
-function Guidelines() {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const { run, pending } = useAction();
-  const q = useQuery({
-    queryKey: qk.settings.item("editorial-guidelines"),
-    queryFn: ({ signal }) =>
-      api.get("/api/settings/editorial_guidelines", editorialGuidelinesSettingSchema, { signal }),
-  });
-  return (
-    <Group
-      id="guidelines"
-      title={t("settings.writing.guidelines.group")}
-      description={t("settings.writing.guidelines.description")}
-    >
-      {q.isPending ? (
-        <SectionLoading>
-          <Skeleton lines={5} />
-        </SectionLoading>
-      ) : q.isError ? (
-        <Banner
-          tone="danger"
-          title={t("settings.writing.loadFailed")}
-          action={
-            <Button size="sm" onClick={() => void q.refetch()}>
-              {t("common.retry")}
-            </Button>
-          }
-        >
-          {describeError(q.error)}
-        </Banner>
-      ) : (
-        <GuidelinesForm
-          key={JSON.stringify(q.data.value)}
-          saved={q.data.value.text}
-          pending={pending}
-          onSave={async (text) => {
-            const res = await run(
-              () =>
-                api.put(
-                  "/api/settings/editorial_guidelines",
-                  { value: { text } },
-                  editorialGuidelinesSettingSchema,
-                ),
-              { title: t("settings.writing.saveFailed") },
-            );
-            if (res.ok) {
-              toast.show({ tone: "success", title: t("settings.writing.saved") });
-              void qc.invalidateQueries({ queryKey: qk.settings.item("editorial-guidelines") });
-            }
-          }}
-        />
-      )}
-    </Group>
-  );
-}
-
-function GuidelinesForm({
-  saved,
-  pending,
-  onSave,
-}: {
-  saved: string;
-  pending: boolean;
-  onSave: (text: string) => Promise<void>;
-}) {
-  const [text, setText] = useState(saved);
-  const dirty = text.trim() !== saved.trim();
-  return (
-    <div className={s.form}>
-      <Field
-        label={t("settings.writing.guidelines.label")}
-        help={t("settings.writing.guidelines.help")}
-      >
-        <Textarea
-          value={text}
-          minRows={10}
-          maxLength={20000}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </Field>
-      <div className={s.actions}>
-        <Button
-          variant="primary"
-          loading={pending}
-          disabled={!dirty}
-          onClick={() => void onSave(text)}
-        >
-          {t("settings.writing.guidelines.save")}
-        </Button>
-        <Button variant="quiet" disabled={!dirty || pending} onClick={() => setText(saved)}>
-          {t("settings.writing.guidelines.revert")}
-        </Button>
-      </div>
-      <p className={s.muted}>
-        <Link to="/style-guide">{t("settings.writing.guidelines.styleLink")}</Link>
-        {" · "}
-        <Link to="/playbook">{t("settings.writing.guidelines.playbookLink")}</Link>
-      </p>
-    </div>
   );
 }

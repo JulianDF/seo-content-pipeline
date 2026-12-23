@@ -6,12 +6,13 @@ import { z } from "zod";
 import { api } from "../../../api/client.js";
 import { qk } from "../../../api/keys.js";
 import { useCurrentUser } from "../../../auth/auth.js";
+import { useUnsaved } from "../../../hooks/useUnsaved.js";
 import { formatDate, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
 import { Checkbox } from "../../../ui/Checkbox.js";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog.js";
-import { Dialog } from "../../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../../ui/Dialog.js";
 import { Field } from "../../../ui/Field.js";
 import { IconButton } from "../../../ui/IconButton.js";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../../ui/Menu.js";
@@ -268,6 +269,9 @@ function AddUserDialog({
       ? t("settings.users.error.password", { min: PASSWORD_MIN_LENGTH })
       : undefined;
 
+  const dirty = username !== "" || password !== "" || role !== "editor";
+  useUnsaved(dirty);
+
   function reset() {
     setUsername("");
     setPassword("");
@@ -307,11 +311,10 @@ function AddUserDialog({
       description={t("settings.users.add.description")}
       dismissOnBackdrop={false}
       busy={pending}
+      dirty={dirty}
       footer={
         <>
-          <Button onClick={close} disabled={pending}>
-            {t("common.cancel")}
-          </Button>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
           <Button variant="primary" loading={pending} onClick={() => void submit()}>
             {t("settings.users.add.submit")}
           </Button>
@@ -408,6 +411,9 @@ function PasswordDialog({
       ? t("settings.users.error.password", { min: PASSWORD_MIN_LENGTH })
       : undefined;
 
+  const dirty = current !== "" || password !== "";
+  useUnsaved(dirty);
+
   function close() {
     setCurrent("");
     setPassword("");
@@ -454,11 +460,10 @@ function PasswordDialog({
       description={self ? undefined : t("settings.users.reset.body")}
       dismissOnBackdrop={false}
       busy={pending}
+      dirty={dirty}
       footer={
         <>
-          <Button onClick={close} disabled={pending}>
-            {t("common.cancel")}
-          </Button>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
           <Button variant="primary" loading={pending} onClick={() => void submit()}>
             {t("settings.users.password.save")}
           </Button>

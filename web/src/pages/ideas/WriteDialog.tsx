@@ -2,7 +2,7 @@ import type { IdeaView } from "@scp/shared/ideas";
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import s from "./Dialogs.module.css";
 import type { EditValues } from "./EditDialog.js";
 import { LengthField, parseLength } from "./LengthField.js";
@@ -59,6 +59,7 @@ export function WriteDialog({
         if (!o) onClose();
       }}
       busy={busy}
+      dirty={idea !== null && (length !== startLength(idea) || notes !== (idea.writer_notes ?? ""))}
       initialFocus={startRef}
       dismissOnBackdrop={false}
       title={t("ideas.start.title")}
@@ -69,9 +70,7 @@ export function WriteDialog({
       }
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
           <Button ref={startRef} type="submit" form={formId} variant="primary" loading={busy}>
             {t("ideas.start.submit")}
           </Button>

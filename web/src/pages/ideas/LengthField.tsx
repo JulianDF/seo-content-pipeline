@@ -29,7 +29,14 @@ export function LengthField({
         min: formatNumber(TARGET_WORDS_MIN),
         max: formatNumber(TARGET_WORDS_MAX),
       })}
-      error={invalid ? t("ideas.length.invalid") : undefined}
+      error={
+        invalid
+          ? t("ideas.length.invalid", {
+              min: formatNumber(TARGET_WORDS_MIN),
+              max: formatNumber(TARGET_WORDS_MAX),
+            })
+          : undefined
+      }
       optional
     >
       <TextInput

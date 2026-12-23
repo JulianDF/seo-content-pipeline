@@ -110,10 +110,10 @@ Playbook and learning
 
 Style guide
 
-| Table             | Purpose                                             |
-| ----------------- | --------------------------------------------------- |
-| `style_notes`     | Short learned style notes, with origin and status   |
-| `style_proposals` | Proposed changes to the notes, to approve or reject |
+| Table             | Purpose                                            |
+| ----------------- | -------------------------------------------------- |
+| `style_notes`     | Short learned style notes, with origin and status  |
+| `style_proposals` | Proposed changes to the notes, to accept or reject |
 
 Performance
 
@@ -129,13 +129,17 @@ Performance
 
 The three documents (all data, none written in code):
 
-- SEO playbook: rules in `playbook_rules`, versioned in `playbook_versions`. Version 1 is loaded from `server/src/seed/seo-playbook.json` the first time a site uses the playbook (24 rules, each with sources, an evidence level: documented, study, practitioner consensus, contested, or site data, a tier: must, should or nice, and who acts on it, `acted_by`: the writer, the planner, or the publisher, meaning the person who publishes). The tier says how much a rule matters: must where breaking the rule risks a penalty or demotion or the rule has a significant, well-evidenced effect, should where following it may improve standing, nice for marginal, contested or untested advice (see `docs/seo-playbook-tiers.md`). Rules stored before tiers existed read as should. The same file has a list of beliefs the research found unsupported, which is the default of the setting `playbook_not_enforced`. After version 1, the rules change through proposals that an admin approves (from the research job, rule health and search performance), by an admin editing a rule, or by restoring an earlier version.
-- Editorial guidelines: the setting `editorial_guidelines` (free text). Its default is `server/src/seed/editorial-guidelines.json`.
-- Style guide: the voice profile and its attributes, the owner's voice notes and the brand brief, plus learned notes in `style_notes`. Notes change through approved proposals in `style_proposals`. Reference texts (`reference_texts`, routes under `/api/voice/references`) are examples of voice a person adds by hand: pasted, or fetched once from a public URL and kept as text.
+- SEO playbook: rules in `playbook_rules`, versioned in `playbook_versions`. Version 1 is loaded from `server/src/seed/seo-playbook.json` the first time a site uses the playbook (24 rules, each with sources, an evidence level: documented, study, practitioner consensus, contested, or site data, a tier: must, should or nice, and who acts on it, `acted_by`: the writer, the planner, or the publisher, meaning the person who publishes). The tier says how much a rule matters: must where breaking the rule risks a penalty or demotion or the rule has a significant, well-evidenced effect, should where following it may improve standing, nice for marginal, contested or untested advice (see `docs/seo-playbook-tiers.md`). Rules stored before tiers existed read as should. The same file has a list of beliefs the research found unsupported, which is the default of the setting `playbook_not_enforced`. After version 1, the rules change through proposals that an admin accepts (from the research job, rule health and search performance), by an admin editing a rule, or by restoring an earlier version.
+- Editorial guidelines: the setting `editorial_guidelines` (free text). Its default is `server/src/seed/editorial-guidelines.json`. It is edited on the Style guide page, as are the voice notes, voice profile, style notes and voice examples.
+- Style guide: the voice profile and its attributes, the owner's voice notes and the brand brief, plus learned notes in `style_notes`. Notes change through accepted proposals in `style_proposals`. Reference texts (`reference_texts`, routes under `/api/voice/references`) are examples of voice a person adds by hand: pasted, or fetched once from a public URL and kept as text.
 
 Voice examples: the writer gets up to three texts that show the voice, chosen in this order: pinned examples (posts pinned in `writer_settings.exemplar_post_ids` and pinned reference texts, up to three in all); else up to three articles pushed from this app, those a person edited first, topped up with synced posts closest in meaning (or the most recent). Posts of at least 300 words come first; shorter ones down to 80 words fill the remaining places. With none, the report says so and the writer relies on the voice profile, brand brief and style guide. Reference texts are wrapped as outside text and the writer is told to take only their voice. Each text is cut to about 500 words. The report lists the examples used (`exemplars`).
 
-Length: every new article has a target length in `attributes.target_word_count`. It is the idea's own length, else `writer_settings.default_words` (default 1000), or for a refresh the post's own word count to the nearest 50 when that is longer (at most 5000). "Write this" on the Ideas page opens a window with this length and the notes for the writer, and saves both to the idea before writing starts. The playbook has no length rule.
+Length: every new article has a target length in `attributes.target_word_count`. It is the idea's own length, else `writer_settings.default_words` (default 1000), or for a refresh the post's own word count to the nearest 50 when that is longer (at most 8000). A person can ask for 150 to 8,000 words everywhere a length is typed (`TARGET_WORDS_MIN`, `TARGET_WORDS_MAX`), with titles of at least 3 characters. "Write this" on the Ideas page opens a window with this length and the notes for the writer, and saves both to the idea before writing starts.
+
+An article of one's own: "New article" (Ideas and Drafts) either saves an idea (`POST /api/ideas`) or writes at once (`POST /api/articles` with title, keyword, length, language and notes). Writing at once answers 409 `keyword_ranks` when a post already ranks for the keyword, unless `allow_overlap` is sent, and 409 `writing_not_configured` without a usable writing model.
+
+Refresh: "Refresh this article" (pushed draft and Published page) reads `GET` and starts with `POST` on `/api/articles/:id/refresh` or `/api/posts/:wpPostId/refresh` (`modules/articles/refresh.ts`). One refresh draft per post. From a pushed article the draft starts with a copy of its text; from a post the writer imports the published text. An open refresh idea for the post is used and marked accepted. The post must be synced and published. The playbook has no length rule.
 
 Steps:
 
@@ -181,7 +185,7 @@ Sources of the watch list (`playbook.sources`, every 30 days; `server/src/module
 
 - Search (`search`). One call (role `research`, up to 8 web searches) gets the list with the state of each source, the suggestions that wait and those a person rejected. It suggests up to 5 sources to add and 5 to remove, each with a reason.
 - Checks (`check`), in plain code. An addition must not be on the list, waiting or rejected before, and it must load and have readable text or feed items. It stays `official` only when its host is that of an official page on the list. Otherwise it becomes `geo` and the reason says so. A removal must be on the list. What is dropped is listed with the reason in the run report.
-- Result (`save`). Suggestions are stored in `source_suggestions` and a `source_suggestions_pending` notification is raised when there are new ones. An admin accepts or rejects each one on the Playbook page, Learning tab. Accepting changes the setting `research_watch_list`. The list keeps 1 to 60 sources.
+- Result (`save`). Suggestions are stored in `source_suggestions` and a `source_suggestions_pending` notification is raised when there are new ones. An admin accepts or rejects each one on the Playbook page, Sources tab. Accepting changes the setting `research_watch_list`. The list keeps 1 to 60 sources.
 - Routes. `POST /api/playbook/sources` starts a run and `POST /api/playbook/sources/:id/decide` takes `{ "accept": true }` or `false` (both admin). `GET /api/playbook/research` returns the waiting suggestions and the last report.
 - Failures. Without a `research` model whose provider has web search the route answers 409 and a scheduled job fails. Playbook research does not need web search.
 
@@ -190,8 +194,8 @@ Editors' edits (`learning.collect` hourly, `learning.propose` weekly)
 - For each pushed or archived article, one model call (review role) compares the last AI version before a person changed anything with the final one, with the comments, rewrite instructions and the editor's open comments. If under 2 percent of words changed and there are no comments or instructions, no model call is made.
 - Patterns are counted over a 90-day window. A pattern about drafts needs observations from at least 3 different articles. A pattern about ideas needs at least 5 rejected ideas. Fewer than 10 supporting cases is marked as a small sample in the rationale.
 - A run proposes at most 8 changes. Changes that a person rejected before are not proposed again with the same evidence.
-- Patterns about how the text was written become proposals to the style guide notes (`style_proposals`), not playbook rules. Patterns about SEO advice become playbook proposals. A person approves each one.
-- Idea rejections can also produce short guidance notes for idea generation. These are not playbook rules. A person approves each note.
+- Patterns about how the text was written become proposals to the style guide notes (`style_proposals`), not playbook rules. Patterns about SEO advice become playbook proposals. A person accepts each one.
+- Idea rejections can also produce short guidance notes for idea generation. These are not playbook rules. A person accepts each note.
 - `learning.health` (daily) computes rule health from the rule assessment by the SEO specialist and the AI editor in the stored editorial reports of the last 90 days: for each writer rule, with its tier, the number of articles where it applied, and in how many it was met or missed. A rule is marked "often missed" when it was missed in at least 3 articles and in at least half of the articles where it applied. This leads at most to a proposal to revise the rule (narrow it, change its tier or retire it), which a person decides. The research job gives a tier to every rule it writes.
 
 Search results (`performance.propose_refreshes` weekly, `learning.performance` every 30 days)
