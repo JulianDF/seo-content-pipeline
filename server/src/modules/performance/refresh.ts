@@ -51,18 +51,11 @@ export function refreshRationale(
   return parts.join(" ");
 }
 
-export type ProposeRefreshOptions = { source?: string; actorUserId?: string };
-
 /**
  * Creates the refresh idea for one synced post from its stored numbers and raises the
- * `refresh_proposed` notification. Shared by the scheduled job and the manual route.
+ * `refresh_proposed` notification.
  */
-export async function proposeRefreshForPost(
-  db: Db,
-  siteId: string,
-  p: DecliningPost,
-  opts: ProposeRefreshOptions = {},
-): Promise<IdeaView> {
+async function proposeRefreshForPost(db: Db, siteId: string, p: DecliningPost): Promise<IdeaView> {
   const queries = await getRankingQueries(db, siteId, p.wp_post_id, { limit: 200 });
   const losing = queries
     .filter((q) => q.previous_clicks > q.clicks)
@@ -91,8 +84,7 @@ export async function proposeRefreshForPost(
     targetKeyword: losing[0]?.query ?? "",
     evidence,
     score: Math.round((0.5 + 0.5 * Math.min(1, p.clicks_lost / 200)) * 1000) / 1000,
-    source: opts.source ?? "performance",
-    ...(opts.actorUserId ? { actorUserId: opts.actorUserId } : {}),
+    source: "performance",
   });
   await notify(db, {
     siteId,

@@ -3,6 +3,7 @@ import { Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { isTerminal, useJob, useTrackedJob } from "../../api/jobs.js";
+import { useCurrentUser } from "../../auth/auth.js";
 import { useSiteLanguage } from "../../hooks/useSiteLanguage.js";
 import { type MessageKey, t } from "../../i18n/t.js";
 import { Page } from "../../shell/Page.js";
@@ -20,7 +21,6 @@ import { Skeleton } from "../../ui/Skeleton.js";
 import { Tab, TabList, TabPanel, Tabs } from "../../ui/Tabs.js";
 import { TextInput } from "../../ui/TextInput.js";
 import { useToast } from "../../ui/Toast.js";
-import { CreateDialog, type CreateOutcome } from "./CreateDialog.js";
 import {
   type IdeaStatusView,
   PAGE_SIZE_FALLBACK,
@@ -32,9 +32,9 @@ import {
 import { EditDialog, type EditValues } from "./EditDialog.js";
 import { IdeaRow } from "./IdeaRow.js";
 import s from "./index.module.css";
+import { NewArticleDialog } from "./NewArticleDialog.js";
 import { RejectDialog } from "./RejectDialog.js";
 import { type Typed, WriteDialog } from "./WriteDialog.js";
-import { refreshPost } from "./why.js";
 
 const VIEWS: IdeaStatusView[] = ["open", "accepted", "rejected"];
 
@@ -116,7 +116,6 @@ export default function IdeasPage() {
   const [starting, setStarting] = useState<IdeaView | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [outcome, setOutcome] = useState<CreateOutcome | null>(null);
   const [started, setStarted] = useState<Started | null>(null);
   const [genJobId, setGenJobId] = useTrackedJob("ideas:generate");
   const genJob = useJob(genJobId);
@@ -139,6 +138,14 @@ export default function IdeasPage() {
     ? counts.open + counts.accepted + counts.rejected + counts.archived
     : null;
   const gen = summary.data?.generation;
+  // Where the missing piece is set up. Editors cannot add a model key or import data.
+  const isAdmin = useCurrentUser().role === "admin";
+  const setupPath =
+    gen?.reason === "no_model"
+      ? "/settings/models"
+      : gen?.reason === "no_signals"
+        ? "/settings/audience"
+        : "/settings/site";
   const genRunning = Boolean(genJobId) && genJob.data !== undefined && !isTerminal(genJob.data);
   const pageSize = list.data?.page_size ?? PAGE_SIZE_FALLBACK;
   const pageCount = Math.max(1, Math.ceil((list.data?.total ?? 0) / pageSize));
@@ -226,34 +233,6 @@ export default function IdeasPage() {
     }
   }
 
-  function create(v: {
-    title: string;
-    keyword: string;
-    notes: string;
-    targetWords: number | null;
-    language: string;
-  }) {
-    m.create.mutate(
-      {
-        title: v.title,
-        ...(v.keyword ? { target_keyword: v.keyword } : {}),
-        ...(v.notes ? { writer_notes: v.notes } : {}),
-        ...(v.targetWords !== null ? { target_words: v.targetWords } : {}),
-        ...(v.language ? { language: v.language } : {}),
-      },
-      {
-        onSuccess: ({ idea }) =>
-          setOutcome({
-            kind: idea.kind,
-            title: idea.title,
-            post: refreshPost(idea)?.title ?? null,
-            overlap: idea.evidence.ranking_overlap !== undefined,
-          }),
-        onError: (err) => m.showError(err, { title: t("ideas.create.failed") }),
-      },
-    );
-  }
-
   const allSelected = shown.length > 0 && shown.every((i) => selected.has(i.id));
   const someSelected = shown.some((i) => selected.has(i.id));
   const canSuggest = gen?.possible === true;
@@ -276,7 +255,9 @@ export default function IdeasPage() {
       return (
         <EmptyState
           title={t("ideas.empty.new.title")}
-          action={<Link to="/settings">{t("ideas.empty.new.action")}</Link>}
+          action={
+            <Link to={isAdmin ? setupPath : "/settings/site"}>{t("ideas.empty.new.action")}</Link>
+          }
         >
           {t("ideas.empty.new.body")}
         </EmptyState>
@@ -295,7 +276,7 @@ export default function IdeasPage() {
       actions={
         <>
           <Button icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}>
-            {t("ideas.add")}
+            {t("ideas.new.title")}
           </Button>
           {canSuggest && (
             <Button
@@ -316,9 +297,9 @@ export default function IdeasPage() {
           <Banner
             tone="warning"
             title={t("ideas.setup.title")}
-            action={<Link to="/settings">{t("ideas.setup.action")}</Link>}
+            action={isAdmin ? <Link to={setupPath}>{t("ideas.setup.action")}</Link> : undefined}
           >
-            {t(`ideas.setup.${gen.reason}` as MessageKey)}
+            {t(`ideas.setup.${gen.reason}${isAdmin ? "" : ".editor"}` as MessageKey)}
           </Banner>
         )}
 
@@ -560,18 +541,7 @@ export default function IdeasPage() {
         onClose={() => setEditing(null)}
         onSave={(idea, changes, thenWrite) => void saveEdit(idea, changes, thenWrite)}
       />
-      <CreateDialog
-        open={creating}
-        lang={lang}
-        busy={m.create.isPending}
-        outcome={outcome}
-        onClose={() => {
-          setCreating(false);
-          setOutcome(null);
-        }}
-        onCreate={create}
-        onAnother={() => setOutcome(null)}
-      />
+      <NewArticleDialog open={creating} from="ideas" onClose={() => setCreating(false)} />
     </Page>
   );
 }

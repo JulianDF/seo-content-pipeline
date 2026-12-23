@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { useUnsaved } from "../../hooks/useUnsaved.js";
 import { t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
 import { ConfirmDialog } from "../../ui/ConfirmDialog.js";
@@ -66,6 +67,8 @@ export function SecretField({
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const showInput = !readOnly && (!present || editing);
+  // A typed key is guarded like other input. It stays in this component's state only.
+  useUnsaved(value.trim() !== "");
 
   async function save(force = false) {
     if (value.trim() === "") return;

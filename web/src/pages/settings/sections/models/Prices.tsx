@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { t } from "../../../../i18n/t.js";
 import { Banner } from "../../../../ui/Banner.js";
 import { Button } from "../../../../ui/Button.js";
@@ -149,7 +150,16 @@ function PriceForm({
       return t("settings.prices.error.number");
     return null;
   });
-  const dirty = JSON.stringify(rowsToValue(rows)) !== JSON.stringify(initial);
+  const value = rowsToValue(rows);
+  const dirty = JSON.stringify(value) !== JSON.stringify(rowsToValue(toRows(initial)));
+  // A row that is only partly filled in is not in `value` yet, but closing would lose it.
+  const partial = rows.some(
+    (r) =>
+      !(r.model.trim() in value) &&
+      ([r.input, r.output, r.cached, r.search].some((x) => x !== "") ||
+        (r.model.trim() !== "" && !unpriced.includes(r.model.trim()))),
+  );
+  useUnsaved(dirty || partial);
 
   function patch(id: number, p: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
@@ -312,6 +322,10 @@ export function SpendingLimit() {
   const invalid = parsed !== null && (!Number.isFinite(parsed) || parsed < 0);
   const invalidTokens =
     parsedTokens !== null && (!Number.isInteger(parsedTokens) || parsedTokens < 0);
+  useUnsaved(
+    limit.isSuccess &&
+      (invalid || invalidTokens || parsed !== saved || parsedTokens !== savedTokens),
+  );
   const dirty =
     !invalid &&
     !invalidTokens &&

@@ -25,12 +25,11 @@ import {
   type SuggestionT,
   versionResultSchema,
 } from "../api.js";
-import { useDraft } from "../context.js";
+import { useDraft, WHOLE } from "../context.js";
 import { docSectionHtml, docSections, INTRO_KEY } from "../editor/html.js";
 import { NotConfiguredBanner, useNotConfigured } from "../notConfigured.js";
 import s from "./panel.module.css";
 
-const WHOLE = "__whole__";
 const REWRITE_JOB = "article.rewrite";
 
 /** Plain text of an HTML fragment, for comparing sections. */
@@ -67,20 +66,13 @@ export function RewriteTab() {
     key;
 
   // ---- start a rewrite ----
-  const [target, setTarget] = useState<string>(draft.currentSection ?? WHOLE);
-  const [followCaret, setFollowCaret] = useState(true);
-  const [instruction, setInstruction] = useState("");
-  const [useQuote, setUseQuote] = useState<string | null>(null);
+  // Typed input lives with the draft (see RewriteInput), not in this tab.
+  const { rewriteInput: input, setRewriteInput: setInput } = draft;
+  const { followCaret, instruction, quote: useQuote } = input;
+  const target = input.target ?? draft.currentSection ?? WHOLE;
   useEffect(() => {
-    if (followCaret && draft.currentSection) setTarget(draft.currentSection);
-  }, [draft.currentSection, followCaret]);
-  useEffect(() => {
-    const p = draft.rewritePrefill;
-    if (!p) return;
-    setFollowCaret(false);
-    setTarget(p.sectionKey ?? WHOLE);
-    if (p.instruction) setInstruction(p.instruction);
-  }, [draft.rewritePrefill]);
+    if (followCaret && draft.currentSection) setInput({ target: draft.currentSection });
+  }, [draft.currentSection, followCaret, setInput]);
 
   const [jobId, setJobId] = useTrackedJob(`draft:${articleId}:rewrite`);
   // A rewrite started elsewhere (another tab or person) shows here too.
@@ -111,8 +103,7 @@ export function RewriteTab() {
     onSuccess: (res) => {
       models.clear();
       setJobId(res.job_id);
-      setInstruction("");
-      setUseQuote(null);
+      setInput({ instruction: "", quote: null });
     },
     onError: (err) => {
       if (err instanceof Error && err.message === "unsaved") return;
@@ -209,10 +200,8 @@ export function RewriteTab() {
   });
 
   // ---- comments ----
-  const [commentSection, setCommentSection] = useState<string>(draft.currentSection ?? INTRO_KEY);
-  const [commentBody, setCommentBody] = useState("");
-  const [commentQuote, setCommentQuote] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const { commentBody, commentQuote, adding } = input;
+  const commentSection = input.commentSection ?? INTRO_KEY;
   const addComment = useMutation({
     mutationFn: () =>
       api.post(
@@ -225,9 +214,7 @@ export function RewriteTab() {
         commentResponseSchema,
       ),
     onSuccess: () => {
-      setCommentBody("");
-      setCommentQuote(null);
-      setAdding(false);
+      setInput({ commentBody: "", commentQuote: null, adding: false });
       void qc.invalidateQueries({ queryKey: qk.articles.detail(articleId) });
     },
     onError: (err) => {
@@ -320,11 +307,13 @@ export function RewriteTab() {
                       action={
                         <Button
                           size="sm"
-                          onClick={() => {
-                            setFollowCaret(false);
-                            setTarget(sug.section_key);
-                            setInstruction(sug.instruction || sug.summary);
-                          }}
+                          onClick={() =>
+                            setInput({
+                              followCaret: false,
+                              target: sug.section_key,
+                              instruction: sug.instruction || sug.summary,
+                            })
+                          }
                         >
                           {t("draft.rewrite.regenerate")}
                         </Button>
@@ -394,10 +383,7 @@ export function RewriteTab() {
           <Field label={t("draft.rewrite.target")} help={t("draft.rewrite.targetHelp")}>
             <Select
               value={target}
-              onChange={(e) => {
-                setFollowCaret(false);
-                setTarget(e.target.value);
-              }}
+              onChange={(e) => setInput({ followCaret: false, target: e.target.value })}
             >
               <option value={WHOLE}>{t("draft.rewrite.whole")}</option>
               {sections.map((x) => (
@@ -413,15 +399,21 @@ export function RewriteTab() {
               <Button
                 size="sm"
                 variant="quiet"
-                onClick={() => {
-                  setFollowCaret(true);
-                  if (draft.currentSection) setTarget(draft.currentSection);
-                }}
+                onClick={() =>
+                  setInput({
+                    followCaret: true,
+                    ...(draft.currentSection ? { target: draft.currentSection } : {}),
+                  })
+                }
                 disabled={followCaret}
               >
                 {t("draft.rewrite.followCaret")}
               </Button>
-              <Button size="sm" variant="quiet" onClick={() => setUseQuote(draft.selectedQuote())}>
+              <Button
+                size="sm"
+                variant="quiet"
+                onClick={() => setInput({ quote: draft.selectedQuote() })}
+              >
                 {t("draft.rewrite.useSelection")}
               </Button>
             </div>
@@ -432,7 +424,11 @@ export function RewriteTab() {
               <ContentScope as="span" lang={lang}>
                 {useQuote}
               </ContentScope>{" "}
-              <button type="button" className={s.inlineButton} onClick={() => setUseQuote(null)}>
+              <button
+                type="button"
+                className={s.inlineButton}
+                onClick={() => setInput({ quote: null })}
+              >
                 {t("draft.rewrite.clearQuote")}
               </button>
             </p>
@@ -442,7 +438,7 @@ export function RewriteTab() {
               minRows={3}
               maxLength={4000}
               value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
+              onChange={(e) => setInput({ instruction: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
@@ -478,9 +474,11 @@ export function RewriteTab() {
               size="sm"
               icon={<MessageSquarePlus />}
               onClick={() => {
-                setAdding(true);
-                setCommentSection(draft.currentSection ?? sections[0]?.key ?? INTRO_KEY);
-                setCommentQuote(draft.selectedQuote());
+                setInput({
+                  adding: true,
+                  commentSection: draft.currentSection ?? sections[0]?.key ?? INTRO_KEY,
+                  commentQuote: draft.selectedQuote(),
+                });
               }}
             >
               {t("draft.comments.add")}
@@ -496,7 +494,10 @@ export function RewriteTab() {
             }}
           >
             <Field label={t("draft.comments.section")}>
-              <Select value={commentSection} onChange={(e) => setCommentSection(e.target.value)}>
+              <Select
+                value={commentSection}
+                onChange={(e) => setInput({ commentSection: e.target.value })}
+              >
                 {sections.map((x) => (
                   <option key={x.key} value={x.key}>
                     {x.label}
@@ -517,7 +518,7 @@ export function RewriteTab() {
                 minRows={2}
                 maxLength={4000}
                 value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
+                onChange={(e) => setInput({ commentBody: e.target.value })}
                 autoFocus
               />
             </Field>
@@ -531,7 +532,7 @@ export function RewriteTab() {
               >
                 {t("draft.comments.save")}
               </Button>
-              <Button size="sm" variant="quiet" onClick={() => setAdding(false)}>
+              <Button size="sm" variant="quiet" onClick={() => setInput({ adding: false })}>
                 {t("common.cancel")}
               </Button>
             </div>

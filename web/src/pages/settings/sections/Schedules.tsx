@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client.js";
-import { jobViewSchema } from "../../../api/jobs.js";
+import { type JobView, jobViewSchema } from "../../../api/jobs.js";
 import { qk } from "../../../api/keys.js";
 import { formatDateTime, formatRelative, type MessageKey, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
@@ -21,6 +21,7 @@ import {
   scheduleResponseSchema,
   schedulesSchema,
 } from "../schemas.js";
+import { splitSchedules, summariseAdvanced } from "./scheduleGroups.js";
 import c from "./schedules.module.css";
 
 const KNOWN: Record<string, { name: MessageKey; what: MessageKey }> = {
@@ -123,32 +124,101 @@ export default function Schedules() {
         </Banner>
       ) : (
         <Group id="jobs" title={t("settings.sched.title")}>
-          <ul className={c.list} aria-label={t("settings.sched.title")}>
-            {list.data.schedules.map((sc) => (
-              <li key={sc.key} className={c.item}>
-                <ScheduleRow schedule={sc} />
-              </li>
-            ))}
-          </ul>
+          <ScheduleLists schedules={list.data.schedules} />
         </Group>
       )}
     </SectionPage>
   );
 }
 
-function ScheduleRow({ schedule }: { schedule: Schedule }) {
+function ScheduleLists({ schedules }: { schedules: Schedule[] }) {
+  // One query per last job, read here for the Advanced summary and handed to each row.
+  const jobs = useQueries({
+    queries: schedules.flatMap(({ last_job_id: id }) =>
+      id === null
+        ? []
+        : [
+            {
+              queryKey: qk.jobs.detail(id),
+              queryFn: ({ signal }: { signal: AbortSignal }) =>
+                api.get(`/api/jobs/${id}`, jobViewSchema, { signal }),
+              retry: false,
+              // A job still under way can yet fail, which the summary must show.
+              refetchInterval: (query: { state: { data?: JobView | undefined } }) => {
+                const status = query.state.data?.status;
+                return status === "queued" || status === "running" ? 15_000 : false;
+              },
+            },
+          ],
+    ),
+  });
+  const jobById = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
+  const jobOf = (sc: Schedule) => (sc.last_job_id ? jobById.get(sc.last_job_id) : undefined);
+
+  const { primary, advanced } = splitSchedules(schedules);
+  const summary = summariseAdvanced(advanced, (sc) => jobOf(sc)?.status);
+
+  // Closed to start with. A failure opens it, unless the user has already opened or closed it.
+  // Nothing closes it again but the user.
+  const [open, setOpen] = useState(false);
+  const chosen = useRef(false);
+  const anyFailed = summary.failed > 0;
+  useEffect(() => {
+    if (anyFailed && !chosen.current) setOpen(true);
+  }, [anyFailed]);
+
+  const rows = (items: Schedule[], label: string) => (
+    <ul className={c.list} aria-label={label}>
+      {items.map((sc) => (
+        <li key={sc.key} className={c.item}>
+          <ScheduleRow schedule={sc} job={jobOf(sc)} />
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <>
+      {rows(primary, t("settings.sched.title"))}
+      {advanced.length > 0 && (
+        <details className={c.details} open={open}>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a summary is a control, and Enter and Space also arrive as a click. */}
+          <summary
+            className={c.summary}
+            onClick={(e) => {
+              e.preventDefault();
+              chosen.current = true;
+              setOpen(!open);
+            }}
+          >
+            <span className={c.summaryLine}>
+              {t("settings.sched.advanced", { count: summary.total })}
+              {summary.paused > 0 && (
+                <StatusDot tone="neutral" hollow>
+                  {t("settings.sched.advanced.paused", { count: summary.paused })}
+                </StatusDot>
+              )}
+              {summary.failed > 0 && (
+                <StatusDot tone="danger">
+                  {t("settings.sched.advanced.failed", { count: summary.failed })}
+                </StatusDot>
+              )}
+            </span>
+          </summary>
+          <p className={s.muted}>{t("settings.sched.advanced.what")}</p>
+          {rows(advanced, t("settings.sched.advanced.list"))}
+        </details>
+      )}
+    </>
+  );
+}
+
+function ScheduleRow({ schedule, job }: { schedule: Schedule; job: JobView | undefined }) {
   const qc = useQueryClient();
   const { run, pending } = useAction();
   const known = KNOWN[schedule.key];
   const name = known ? t(known.name) : humanise(schedule.key);
   const [error, setError] = useState<string | null>(null);
-  const lastJob = useQuery({
-    queryKey: qk.jobs.detail(schedule.last_job_id ?? "none"),
-    enabled: schedule.last_job_id !== null,
-    queryFn: ({ signal }) =>
-      api.get(`/api/jobs/${schedule.last_job_id}`, jobViewSchema, { signal }),
-    retry: false,
-  });
 
   async function patch(body: { enabled?: boolean; interval_seconds?: number }) {
     setError(null);
@@ -163,7 +233,6 @@ function ScheduleRow({ schedule }: { schedule: Schedule }) {
   }
 
   const isPreset = PRESETS.some(([sec]) => sec === schedule.interval_seconds);
-  const job = lastJob.data;
   const result = !schedule.last_run_at ? (
     <StatusDot tone="neutral" hollow>
       {t("settings.sched.neverRan")}

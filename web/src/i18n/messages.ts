@@ -89,6 +89,10 @@ export const messages = {
   "common.language.help":
     "The language this article is written in. Leave on Site language to use the one in the site profile.",
   "common.confirm": "Confirm",
+  "common.discard.title": "Discard what you typed?",
+  "common.discard.body": "It has not been saved.",
+  "common.discard.keep": "Keep editing",
+  "common.discard.confirm": "Discard",
   "common.retry": "Retry",
   "common.undo": "Undo",
   "common.dismiss": "Dismiss",

@@ -2,6 +2,10 @@
 export const settingsMessages = {
   "settings.description": "Your site, connections, model providers and people.",
   "settings.nav.label": "Settings sections",
+  "settings.nav.group.site": "Site",
+  "settings.nav.group.connections": "Connections",
+  "settings.nav.group.automation": "Automation",
+  "settings.nav.group.admin": "Admin",
   "settings.nav.site": "Site",
   "settings.nav.models": "Models and keys",
   "settings.nav.usage": "Usage",
@@ -74,9 +78,12 @@ export const settingsMessages = {
     "Caps what model calls can cost, or how many tokens they can use, so a mistake cannot run up a bill.",
   "settings.setup.performance.why": "Shows how published articles perform in Google Search.",
 
+  "settings.styleGuide.moved":
+    "Voice, examples and editorial guidelines are on the Style guide page.",
+  "settings.styleGuide.open": "Open the style guide",
+
   // Site
-  "settings.site.lede":
-    "Who the site is for, what it covers and how it sounds. The writer reads all of this.",
+  "settings.site.lede": "Who the site is for and what it covers. The writer reads all of this.",
   "settings.site.profile": "Site profile",
   "settings.site.loadFailed": "Could not load the site profile.",
   "settings.site.name": "Site name",
@@ -99,9 +106,6 @@ export const settingsMessages = {
   "settings.site.seed.help":
     "Starting points for ideas. They also count as audience data when you have no file.",
   "settings.site.none": "None yet.",
-  "settings.site.voiceNotes": "Voice notes",
-  "settings.site.voiceNotes.help":
-    "A few lines on tone and style. The voice profile below goes further.",
   "settings.site.imageStyle": "Image style",
   "settings.site.imageStyle.help": "Added to every image prompt.",
   "settings.site.labelImages": "Label generated images",
@@ -151,24 +155,6 @@ export const settingsMessages = {
   "settings.doc.field.content": "Text",
   "settings.doc.tooLarge": "The text is longer than 500 KB.",
   "settings.doc.save": "Save document",
-
-  "settings.voice.title": "Voice profile",
-  "settings.voice.description":
-    "How your site sounds: tone, sentence length, words to use and avoid. Drafts follow it.",
-  "settings.voice.loadFailed": "Could not load the voice profile.",
-  "settings.voice.none": "There is no voice profile yet.",
-  "settings.voice.field": "Voice profile",
-  "settings.voice.field.help":
-    "Edit it freely. Your edits are kept and are not overwritten by learning.",
-  "settings.voice.save": "Save voice profile",
-  "settings.voice.saved": "Voice profile saved",
-  "settings.voice.saveFailed": "Could not save the voice profile",
-  "settings.voice.learn": "Learn from the site's published posts",
-  "settings.voice.learn.help":
-    "Reads the posts synced from WordPress and writes a voice profile. A profile you wrote or edited is not replaced.",
-  "settings.voice.learning": "Learning the voice",
-  "settings.voice.step.read": "Reading published posts",
-  "settings.voice.needsModel": "This needs a text model key.",
 
   // Models
   "settings.models.lede":
@@ -226,6 +212,17 @@ export const settingsMessages = {
     "This model is not in the provider's list. Check the spelling.",
   "settings.models.role.enabled": "Use the {name} role",
   "settings.models.role.save": "Save",
+  "settings.models.role.edit": "Edit",
+  "settings.models.role.editNamed": "Edit {name}",
+  "settings.models.role.setUp": "Set up",
+  "settings.models.role.setUpNamed": "Set up {name}",
+  "settings.models.role.closeNamed": "Close {name}",
+  "settings.models.role.cancelNamed": "Cancel changes to {name}",
+  "settings.models.role.notSet": "No model set",
+  "settings.models.role.discard.title": "Discard your changes?",
+  "settings.models.role.discard.body": "Your changes to the {name} role have not been saved.",
+  "settings.models.role.discard.keep": "Keep editing",
+  "settings.models.role.discard.confirm": "Discard changes",
   "settings.models.role.saved": "Model choice saved",
   "settings.models.role.reset": "Use the default",
   "settings.models.role.resetFailed": "Could not reset the role",
@@ -233,6 +230,9 @@ export const settingsMessages = {
   "settings.models.role.off": "Switched off",
   "settings.models.role.blocked": "Cannot run",
   "settings.models.role.default": "default choice",
+  "settings.models.roles.unset": "Some roles have no model yet",
+  "settings.models.roles.unset.body":
+    "Add a provider key and the app picks a default, or choose a model for the role below.",
   "settings.models.role.cannotRun": "This role cannot run yet",
   "settings.models.role.addKey": "Go to the keys",
   "settings.role.writing": "Writing",
@@ -625,36 +625,6 @@ export const settingsMessages = {
   "settings.writing.cap.error": "Enter a whole number from 0 to {max}.",
   "settings.writing.research.save": "Save",
   "settings.writing.research.revert": "Discard changes",
-  "settings.writing.examples.group": "Example posts",
-  "settings.writing.examples.description":
-    "Pin up to three of your own posts as examples of your voice. The writer reads them for tone and rhythm, not for content. Pinned texts added on the Style guide page count towards the same three. With none pinned, the app uses articles pushed from this app, then related recent posts.",
-  "settings.writing.examples.pinned": "Pinned posts: {count} of {max}",
-  "settings.writing.examples.none": "No posts pinned.",
-  "settings.writing.examples.unknown": "A post that is not in the first pages of the list",
-  "settings.writing.examples.unpin": "Unpin",
-  "settings.writing.examples.unpinLabel": "Unpin {title}",
-  "settings.writing.examples.pin": "Pin",
-  "settings.writing.examples.pinnedTag": "Pinned",
-  "settings.writing.examples.pinLabel": "Pin {title}",
-  "settings.writing.examples.full": "Three posts are pinned. Unpin one to pin another.",
-  "settings.writing.examples.search": "Find a post",
-  "settings.writing.examples.searchPlaceholder": "Title, address or excerpt",
-  "settings.writing.examples.empty":
-    "No synced posts yet. Connect WordPress and sync your posts first.",
-  "settings.writing.examples.noMatch": "No post matches that search.",
-  "settings.writing.examples.words": "{count} words",
-  "settings.writing.examples.styleLink": "Add a text by hand on the Style guide page",
-  "settings.writing.examples.loadFailed": "Could not load your posts.",
-  "settings.writing.guidelines.group": "Editorial guidelines",
-  "settings.writing.guidelines.description":
-    "The standards of your publication, in your own words. The writer and the editor both read them. Tone and voice live in the style guide, and search advice in the playbook.",
-  "settings.writing.guidelines.label": "Guidelines",
-  "settings.writing.guidelines.help":
-    "Plain text, up to 20,000 characters. Say what matters to you and where the writer may use judgment.",
-  "settings.writing.guidelines.save": "Save guidelines",
-  "settings.writing.guidelines.revert": "Discard changes",
-  "settings.writing.guidelines.styleLink": "Open the style guide",
-  "settings.writing.guidelines.playbookLink": "Open the playbook",
   "settings.writing.saved": "Writing settings saved",
   "settings.writing.saveFailed": "Could not save the writing settings",
 
@@ -670,6 +640,12 @@ export const settingsMessages = {
   "settings.sched.paused": "Paused",
   "settings.sched.run": "Run now",
   "settings.sched.unknown": "A background job of this app.",
+  "settings.sched.advanced": "Advanced ({count})",
+  "settings.sched.advanced.what":
+    "Housekeeping and less common jobs. Their settings rarely need a change.",
+  "settings.sched.advanced.list": "Advanced scheduled jobs",
+  "settings.sched.advanced.paused": "{count} paused",
+  "settings.sched.advanced.failed": "{count} failed last time",
   "settings.sched.every.hour": "Every hour",
   "settings.sched.every.6h": "Every 6 hours",
   "settings.sched.every.12h": "Every 12 hours",
@@ -688,13 +664,13 @@ export const settingsMessages = {
     "Gathers what you accepted, rejected and changed, so the app can learn from it.",
   "settings.sched.learning.propose": "Propose what was learned",
   "settings.sched.learning.propose.what":
-    "Turns collected feedback into guidance notes and playbook changes for you to approve.",
+    "Turns collected feedback into guidance notes and playbook changes for you to accept or reject.",
   "settings.sched.learning.health": "Check rule health",
   "settings.sched.learning.health.what":
     "Checks how each playbook rule holds up in the drafts and refreshes its health marks.",
   "settings.sched.learning.performance": "Compare article performance",
   "settings.sched.learning.performance.what":
-    "Compares how groups of published articles perform in search and proposes playbook changes for you to approve.",
+    "Compares how groups of published articles perform in search and proposes playbook changes for you to accept or reject.",
   "settings.sched.notifications.sweep": "Deliver notifications",
   "settings.sched.notifications.sweep.what":
     "Sends waiting notifications and retries failed deliveries.",

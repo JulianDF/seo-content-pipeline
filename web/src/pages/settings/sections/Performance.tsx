@@ -4,6 +4,7 @@ import { z } from "zod";
 import { api } from "../../../api/client.js";
 import { errorField } from "../../../api/errors.js";
 import { qk } from "../../../api/keys.js";
+import { useUnsaved } from "../../../hooks/useUnsaved.js";
 import { formatDate, formatRelative, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
@@ -109,6 +110,7 @@ function ConnectionGroup({
 
   const needsKey = !connection?.has_key || replacing;
   const email = connection?.client_email || emailOf(json);
+  useUnsaved(admin && (property.trim() !== (connection?.property ?? "") || json.trim() !== ""));
   const refresh = () => void qc.invalidateQueries({ queryKey: qk.settings.all() });
 
   async function save(skipTest: boolean) {
@@ -137,6 +139,7 @@ function ConnectionGroup({
       { toast: false },
     );
     if (res.ok) {
+      setProperty(res.value.connection?.property ?? "");
       setJson("");
       setFileNote(null);
       setReplacing(false);

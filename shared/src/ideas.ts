@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { languageTagSchema, targetWordsSchema } from "./articles.js";
+import {
+  languageTagSchema,
+  TITLE_MAX,
+  TITLE_MIN,
+  targetWordsSchema,
+  writerNotesSchema,
+} from "./articles.js";
 import { articleKindSchema, ideaStatusSchema, signalKindSchema } from "./model.js";
 
 export const REJECT_REASONS = [
@@ -40,9 +46,6 @@ export const ideasSettingsSchema = z.object({
 export type IdeasSettings = z.infer<typeof ideasSettingsSchema>;
 
 export const DEFAULT_IDEAS_SETTINGS: IdeasSettings = { backlog_target: 12, per_run_max: 10 };
-
-export const WRITER_NOTES_MAX = 2000;
-export const writerNotesSchema = z.string().trim().max(WRITER_NOTES_MAX);
 
 /** The audience data behind an idea, shown to the editor so they can judge it. */
 export const ideaEvidenceSchema = z.object({
@@ -131,6 +134,7 @@ export const ideaViewSchema = z.object({
 export type IdeaView = z.infer<typeof ideaViewSchema>;
 
 const keyword = z.string().trim().min(1).max(200);
+const title = z.string().trim().min(TITLE_MIN).max(TITLE_MAX);
 
 export const ideaIdParamsSchema = z.object({ id: z.uuid() });
 
@@ -143,7 +147,7 @@ export const listIdeasQuerySchema = z.object({
 });
 
 export const createIdeaBodySchema = z.object({
-  title: z.string().trim().min(3).max(300),
+  title,
   angle: z.string().trim().max(2000).optional(),
   target_keyword: keyword.optional(),
   secondary_keywords: z.array(keyword).max(20).optional(),
@@ -156,7 +160,7 @@ export type CreateIdeaBody = z.infer<typeof createIdeaBodySchema>;
 
 export const patchIdeaBodySchema = z
   .object({
-    title: z.string().trim().min(3).max(300).optional(),
+    title: title.optional(),
     angle: z.string().trim().max(2000).optional(),
     target_keyword: keyword.optional(),
     secondary_keywords: z.array(keyword).max(20).optional(),

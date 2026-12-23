@@ -2,7 +2,7 @@ import { REJECT_REASONS, type RejectReason } from "@scp/shared/ideas";
 import { useEffect, useId, useState } from "react";
 import { type MessageKey, t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import { Field } from "../../ui/Field.js";
 import { RadioGroup } from "../../ui/RadioGroup.js";
 import { Textarea } from "../../ui/Textarea.js";
@@ -49,13 +49,12 @@ export function RejectDialog({ open, onOpenChange, count, busy, onConfirm }: Rej
       onOpenChange={onOpenChange}
       size="md"
       busy={busy}
+      dirty={note.trim() !== ""}
       title={count > 1 ? t("ideas.reject.titleMany", { count }) : t("ideas.reject.title")}
       description={t("ideas.reject.description")}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
           <Button variant="primary" type="submit" form={formId} loading={busy}>
             {count > 1 ? t("ideas.reject.confirmMany", { count }) : t("ideas.reject.confirm")}
           </Button>

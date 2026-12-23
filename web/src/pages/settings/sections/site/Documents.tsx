@@ -1,13 +1,14 @@
 import { DOCUMENT_KINDS, type DocumentKind } from "@scp/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { formatRelative, t } from "../../../../i18n/t.js";
 import { Banner } from "../../../../ui/Banner.js";
 import { Button } from "../../../../ui/Button.js";
 import { ConfirmDialog } from "../../../../ui/ConfirmDialog.js";
-import { Dialog } from "../../../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../../../ui/Dialog.js";
 import { EmptyState } from "../../../../ui/EmptyState.js";
 import { Field } from "../../../../ui/Field.js";
 import { FileDrop, type FileDropResult } from "../../../../ui/FileDrop.js";
@@ -232,6 +233,7 @@ function DocumentDialog({
   onSaved: () => void;
 }) {
   const id = editing?.mode === "edit" ? editing.id : null;
+  const [dirty, setDirty] = useState(false);
   const detail = useQuery({
     queryKey: qk.settings.item("document", id),
     enabled: id !== null,
@@ -245,6 +247,7 @@ function DocumentDialog({
       }}
       title={editing?.mode === "new" ? t("settings.doc.new") : t("settings.doc.edit")}
       size="lg"
+      dirty={dirty}
       dismissOnBackdrop={false}
     >
       {editing?.mode === "edit" && detail.isPending ? (
@@ -261,6 +264,7 @@ function DocumentDialog({
           id={id}
           initial={detail.data?.document}
           canEdit={canEdit}
+          onDirtyChange={setDirty}
           onClose={onClose}
           onSaved={() => {
             onSaved();
@@ -276,9 +280,11 @@ function DocumentForm({
   id,
   initial,
   canEdit,
+  onDirtyChange,
   onClose,
   onSaved,
 }: {
+  onDirtyChange: (dirty: boolean) => void;
   id: string | null;
   initial: (DocumentMeta & { content: string }) | undefined;
   canEdit: boolean;
@@ -293,6 +299,16 @@ function DocumentForm({
   const bytes = new Blob([content]).size;
   const tooLarge = bytes > 500 * 1024;
   const valid = title.trim() !== "" && !tooLarge;
+  const dirty =
+    canEdit &&
+    (title !== (initial?.title ?? "") ||
+      kind !== (initial?.kind ?? "brand_brief") ||
+      content !== (initial?.content ?? ""));
+  useUnsaved(dirty);
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
 
   async function save() {
     setError(null);
@@ -365,9 +381,9 @@ function DocumentForm({
             {t("settings.doc.save")}
           </Button>
         )}
-        <Button onClick={onClose} disabled={pending}>
+        <DialogCancel disabled={pending}>
           {canEdit ? t("common.cancel") : t("common.close")}
-        </Button>
+        </DialogCancel>
       </div>
     </form>
   );

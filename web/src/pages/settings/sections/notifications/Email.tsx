@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { t } from "../../../../i18n/t.js";
 import { Banner } from "../../../../ui/Banner.js";
 import { Button } from "../../../../ui/Button.js";
@@ -107,6 +108,17 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
   };
   const hasProblem = Object.values(problems).some(Boolean);
   const needsPrivate = secure === "none" && !isLocal(host);
+  useUnsaved(
+    host.trim() !== (connection?.host ?? "") ||
+      port !== String(connection?.port ?? 587) ||
+      secure !== (connection?.secure ?? "starttls") ||
+      from.trim() !== (connection?.from ?? "") ||
+      to.join("\n") !== (connection?.to ?? []).join("\n") ||
+      allowPrivate !== (connection?.allow_private ?? false) ||
+      loginAction === "remove" ||
+      username !== "" ||
+      password !== "",
+  );
 
   async function save() {
     if (hasProblem) {

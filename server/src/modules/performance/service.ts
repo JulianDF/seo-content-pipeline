@@ -669,15 +669,12 @@ const OPEN_ARTICLE_STATUSES = ["queued", "working", "outline_review", "review", 
  *   from the archive time);
  * - a refresh idea rejected less than 90 days ago.
  * An accepted idea stops blocking as soon as its article is finished and the cooldown is over.
- * With `cooldown: false` only the open work is checked (a person asking for a refresh by hand
- * may override the 90-day cooldowns).
  */
 export async function refreshBlockedPosts(
   db: Db,
   siteId: string,
   postIds: readonly string[],
   now: Date = new Date(),
-  opts: { cooldown?: boolean } = {},
 ): Promise<Set<string>> {
   const blocked = new Set<string>();
   if (postIds.length === 0) return blocked;
@@ -715,12 +712,7 @@ export async function refreshBlockedPosts(
     if (!i.postId) continue;
     if (i.status === "open") blocked.add(i.postId);
     if (i.status === "accepted" && !withArticle.has(i.id)) blocked.add(i.postId);
-    if (
-      opts.cooldown !== false &&
-      i.status === "rejected" &&
-      i.decidedAt &&
-      i.decidedAt >= cooldownStart
-    ) {
+    if (i.status === "rejected" && i.decidedAt && i.decidedAt >= cooldownStart) {
       blocked.add(i.postId);
     }
   }
@@ -728,7 +720,7 @@ export async function refreshBlockedPosts(
     if (!a.postId) continue;
     if ((OPEN_ARTICLE_STATUSES as readonly string[]).includes(a.status)) {
       blocked.add(a.postId);
-    } else if (opts.cooldown !== false && (a.status === "pushed" || a.status === "archived")) {
+    } else if (a.status === "pushed" || a.status === "archived") {
       const since = a.status === "pushed" ? (a.pushedAt ?? a.updatedAt) : a.updatedAt;
       if (since >= cooldownStart) blocked.add(a.postId);
     }

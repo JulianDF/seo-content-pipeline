@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
+import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { type MessageKey, t } from "../../../../i18n/t.js";
 import { Banner } from "../../../../ui/Banner.js";
 import { Button } from "../../../../ui/Button.js";
@@ -114,6 +115,12 @@ function WebhookForm({
   const [confirmRotate, setConfirmRotate] = useState(false);
   const refresh = () =>
     void qc.invalidateQueries({ queryKey: qk.settings.item("notification-webhook") });
+  const savedEvents = NOTIFICATION_KINDS.filter((k) => connection?.events.includes(k));
+  useUnsaved(
+    url.trim() !== (connection?.url ?? "") ||
+      NOTIFICATION_KINDS.filter((k) => events.includes(k)).join() !== savedEvents.join() ||
+      allowPrivate !== (connection?.allow_private ?? false),
+  );
 
   async function save() {
     setError(null);

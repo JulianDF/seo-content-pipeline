@@ -6,6 +6,7 @@ import { errorField, errorMessage } from "../../api/errors.js";
 import { useCurrentUser } from "../../auth/auth.js";
 import { formatDateTime, formatRelative, hasMessage, t } from "../../i18n/t.js";
 import { EmptyState } from "../../ui/EmptyState.js";
+import { Link } from "../../ui/Link.js";
 import { StatusDot } from "../../ui/StatusDot.js";
 import { useToast } from "../../ui/Toast.js";
 import s from "./common.module.css";
@@ -94,6 +95,16 @@ export function SectionPage({
       </header>
       {children}
     </div>
+  );
+}
+
+/** Where the settings about how the site sounds are edited. */
+export function MovedToStyleGuide() {
+  return (
+    <p className={s.muted}>
+      {t("settings.styleGuide.moved")}{" "}
+      <Link to="/style-guide">{t("settings.styleGuide.open")}</Link>
+    </p>
   );
 }
 

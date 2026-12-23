@@ -1,4 +1,4 @@
-import { confidenceSchema } from "@scp/shared/performance";
+import { confidenceSchema, unpublishedArticlesSchema } from "@scp/shared/performance";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../api/client.js";
@@ -187,6 +187,7 @@ const articleListSchema = z.object({
     z.object({ id: z.string(), title: z.string(), updated_at: z.string(), status: z.string() }),
   ),
   total: z.number(),
+  page_size: z.number(),
 });
 const postListSchema = z.object({
   posts: z.array(
@@ -298,12 +299,33 @@ export function useExperimentResults(id: string | null) {
   });
 }
 
+/** Pushed articles that are not live yet (all of them, the endpoint is not paged). */
+export function useUnpublished() {
+  return useQuery({
+    queryKey: [...qk.performance.all(), "unpublished"],
+    queryFn: ({ signal }) =>
+      api.get("/api/performance/unpublished", unpublishedArticlesSchema, { signal }),
+  });
+}
+
+/** Every page of the pushed articles, because the live ones can all be on a later page. */
 export function usePushedArticles(enabled: boolean) {
   return useQuery({
-    queryKey: qk.articles.list({ view: "published" }),
+    queryKey: qk.articles.list({ view: "published", all: true }),
     enabled,
-    queryFn: ({ signal }) =>
-      api.get("/api/articles", articleListSchema, { query: { view: "published" }, signal }),
+    queryFn: async ({ signal }) => {
+      const get = (page: number) =>
+        api.get("/api/articles", articleListSchema, {
+          query: { view: "published", page },
+          signal,
+        });
+      const first = await get(1);
+      const count = Math.ceil(first.total / first.page_size);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, count - 1) }, (_, i) => get(i + 2)),
+      );
+      return { articles: [first, ...rest].flatMap((p) => p.articles), total: first.total };
+    },
   });
 }
 

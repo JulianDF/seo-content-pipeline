@@ -27,6 +27,16 @@ export function canonicalLanguageTag(tag: string): string | null {
   }
 }
 
+/** Title, target length and notes limits, the same everywhere a person can type them. */
+export const TITLE_MIN = 3;
+export const TITLE_MAX = 300;
+/** The length a person can ask for, in words. */
+export const TARGET_WORDS_MIN = 150;
+export const TARGET_WORDS_MAX = 8000;
+export const targetWordsSchema = z.number().int().min(TARGET_WORDS_MIN).max(TARGET_WORDS_MAX);
+export const WRITER_NOTES_MAX = 2000;
+export const writerNotesSchema = z.string().trim().max(WRITER_NOTES_MAX);
+
 /**
  * An article's or idea's own language, as a BCP 47 tag. Canonicalised. Null (or left out)
  * means the site's language.
@@ -95,7 +105,7 @@ export const editablePlanSchema = z.object({
   angle: required(1000),
   reader_takeaway: required(1000),
   /** A guide for the writer, not a band the article must hit. */
-  target_word_count: z.number().int().min(150).max(8000),
+  target_word_count: targetWordsSchema,
   /** Why the planned length differs from the length the brief asked for, or null. */
   length_note: text(1000).nullable().default(null),
   outline: z.array(outlineItemSchema).min(1).max(25),
@@ -156,8 +166,11 @@ export type BlockingComment = {
   suggestion: string;
   rule_key: string | null;
   claim_id: string | null;
-  /** open: left for the person. revised: the writer revised the draft for it (older reports). */
-  status: "revised" | "open";
+  /**
+   * open: left for the person. handled: the person marked it as dealt with. revised: the writer
+   * revised the draft for it (older reports).
+   */
+  status: "revised" | "open" | "handled";
 };
 
 /** Why the editor made an edit. */
@@ -474,12 +487,36 @@ export const articleListQuerySchema = z.object({
 export type ArticleListQuery = z.infer<typeof articleListQuerySchema>;
 
 export const createArticleBodySchema = z.object({
-  title: required(300),
+  title: z.string().trim().min(TITLE_MIN).max(TITLE_MAX),
   target_keyword: text(200).optional(),
   angle: text(1000).optional(),
+  /** Left out or null: the default in Settings, Writing. */
+  target_words: targetWordsSchema.nullable().optional(),
+  writer_notes: writerNotesSchema.nullable().optional(),
   /** BCP 47 tag. Left out or null: the site's language (or the idea's, when made from one). */
   language: languageTagSchema.nullable().optional(),
+  /** Write a new article although a post already ranks for the keyword. */
+  allow_overlap: z.boolean().optional(),
 });
+
+/** Whether a published post can be refreshed now, and what the refresh would start with. */
+export const refreshOptionsSchema = z.object({
+  state: z.enum(["ready", "open", "not_pushed", "post_not_synced", "post_not_published"]),
+  /** False when no model can write. */
+  writer_ready: z.boolean(),
+  /** Set when the state is "open": the refresh draft in progress. */
+  open_article_id: z.string().nullable(),
+  /** The length and notes the refresh starts with when nothing else is typed. */
+  default_words: z.number().int(),
+  notes: z.string(),
+});
+export type RefreshOptions = z.infer<typeof refreshOptionsSchema>;
+
+export const startRefreshBodySchema = z.object({
+  target_words: targetWordsSchema.nullable().optional(),
+  notes: writerNotesSchema.optional(),
+});
+export type StartRefreshBody = z.infer<typeof startRefreshBodySchema>;
 
 export const saveContentBodySchema = z
   .object({
@@ -488,7 +525,7 @@ export const saveContentBodySchema = z
     /** Accepted for compatibility. Not compared. */
     base_version_id: z.uuid().nullable().optional(),
     html: z.string().max(1_000_000).optional(),
-    title: required(300).optional(),
+    title: z.string().trim().min(TITLE_MIN).max(TITLE_MAX).optional(),
     excerpt: text(1000).optional(),
     meta_title: text(300).optional(),
     meta_description: text(500).optional(),
@@ -516,7 +553,7 @@ export const patchArticleBodySchema = z
     categories: z.array(termName).max(20).optional(),
     tags: z.array(termName).max(40).optional(),
     /** Target length in words for the writer; null clears it. */
-    target_word_count: z.number().int().min(150).max(8000).nullable().optional(),
+    target_word_count: targetWordsSchema.nullable().optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).some((k) => k !== "base_revision"), {
@@ -543,6 +580,22 @@ export const createCommentBodySchema = z.object({
 export const patchCommentBodySchema = z
   .object({ body: required(4000).optional(), status: commentStatusSchema.optional() })
   .refine((b) => b.body !== undefined || b.status !== undefined, { message: "nothing to change" });
+
+/**
+ * PATCH /api/articles/:id/blocking. A point is named by its place in the report; `id`, `problem`,
+ * `quote` and `generated_at` must still match, or the answer is 409 `point_changed`.
+ */
+export const patchBlockingBodySchema = z
+  .object({
+    index: z.number().int().min(0).max(500),
+    id: z.string().max(200),
+    problem: z.string().max(20_000),
+    quote: z.string().max(20_000),
+    generated_at: z.string().max(100),
+    status: z.enum(["open", "handled"]),
+  })
+  .strict();
+export type PatchBlockingBody = z.infer<typeof patchBlockingBodySchema>;
 
 export const rewriteTargetSchema = z.object({
   section_key: sectionKey,
@@ -577,10 +630,6 @@ export const MAX_PINNED_EXEMPLARS = 3;
 export const MAX_SEARCH_CAP_PER_ARTICLE = 50;
 export const DEFAULT_SEARCH_CAP_PER_ARTICLE = 10;
 
-/** The length a person can ask for, in words. */
-export const TARGET_WORDS_MIN = 200;
-export const TARGET_WORDS_MAX = 5000;
-export const targetWordsSchema = z.number().int().min(TARGET_WORDS_MIN).max(TARGET_WORDS_MAX);
 export const DEFAULT_ARTICLE_WORDS = 1000;
 
 const writerSettingsFields = z.object({

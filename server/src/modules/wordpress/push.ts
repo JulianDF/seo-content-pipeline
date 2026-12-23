@@ -193,7 +193,7 @@ export async function runPush(
   }
   if (article.status !== "review") {
     throw new PermanentJobError(
-      `Only articles in review can be pushed. This article is ${article.status}.`,
+      `Only articles that are ready for review can be pushed. This article is ${article.status}.`,
       "not_reviewable",
     );
   }

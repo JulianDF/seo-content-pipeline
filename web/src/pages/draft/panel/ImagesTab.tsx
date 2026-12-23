@@ -5,6 +5,7 @@ import { ApiError, api } from "../../../api/client.js";
 import { useApiErrorToast } from "../../../api/errors.js";
 import { useTrackedJob } from "../../../api/jobs.js";
 import { qk } from "../../../api/keys.js";
+import { useCurrentUser } from "../../../auth/auth.js";
 import { t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
@@ -83,6 +84,7 @@ export function ImagesTab() {
   const qc = useQueryClient();
   const showError = useApiErrorToast();
   const caps = useImageCapabilities();
+  const isAdmin = useCurrentUser().role === "admin";
   const [picker, setPicker] = useState<Slot | null>(null);
   const [generateFor, setGenerateFor] = useState<Slot | null>(null);
   const [newSection, setNewSection] = useState<string>("");
@@ -271,7 +273,11 @@ export function ImagesTab() {
       {generation && !generation.usable && (
         <p className={s.muted}>
           {t("draft.images.generateUnavailable")}{" "}
-          <Link to="/settings">{t("draft.push.openSettings")}</Link>
+          {isAdmin ? (
+            <Link to="/settings/models">{t("draft.models.open")}</Link>
+          ) : (
+            t("draft.images.askAdmin")
+          )}
         </p>
       )}
 

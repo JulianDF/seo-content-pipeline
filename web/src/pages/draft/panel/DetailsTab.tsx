@@ -1,3 +1,4 @@
+import { TARGET_WORDS_MAX, TARGET_WORDS_MIN } from "@scp/shared/articles";
 import { useEffect, useState } from "react";
 import { formatNumber, t } from "../../../i18n/t.js";
 import { ContentScope } from "../../../ui/ContentScope.js";
@@ -9,13 +10,12 @@ import { CharCount, Textarea } from "../../../ui/Textarea.js";
 import { TextInput } from "../../../ui/TextInput.js";
 import { useIdea, useWordPressConnection } from "../api.js";
 import { useDraft } from "../context.js";
+import { OutlineTab } from "./OutlineTab.js";
 import s from "./panel.module.css";
 import { TermsField } from "./TermsField.js";
 
 const META_TITLE_MAX = 60;
 const META_DESCRIPTION_MAX = 160;
-const LENGTH_MIN = 150;
-const LENGTH_MAX = 8000;
 
 /**
  * The details of the article: SEO fields, keywords, taxonomy and length target (all saved with
@@ -61,6 +61,12 @@ export function DetailsTab() {
 
   return (
     <div className={s.stack}>
+      {detail.plan && (
+        <details className={s.details}>
+          <summary className={s.summary}>{t("draft.details.plan")}</summary>
+          <OutlineTab />
+        </details>
+      )}
       <section className={s.stack} aria-labelledby="details-seo">
         <h3 id="details-seo" className={s.groupTitle}>
           {t("draft.details.seo")}
@@ -156,10 +162,17 @@ export function DetailsTab() {
         <Field
           label={t("draft.details.length")}
           help={t("draft.details.lengthHelp", {
-            min: formatNumber(LENGTH_MIN),
-            max: formatNumber(LENGTH_MAX),
+            min: formatNumber(TARGET_WORDS_MIN),
+            max: formatNumber(TARGET_WORDS_MAX),
           })}
-          error={lengthBad ? t("draft.details.lengthRange") : undefined}
+          error={
+            lengthBad
+              ? t("ideas.length.invalid", {
+                  min: formatNumber(TARGET_WORDS_MIN),
+                  max: formatNumber(TARGET_WORDS_MAX),
+                })
+              : undefined
+          }
         >
           <TextInput
             inputMode="numeric"
@@ -176,7 +189,7 @@ export function DetailsTab() {
                 return;
               }
               const n = Number(raw);
-              const ok = n >= LENGTH_MIN && n <= LENGTH_MAX;
+              const ok = n >= TARGET_WORDS_MIN && n <= TARGET_WORDS_MAX;
               setLengthBad(!ok);
               if (ok) setFields({ target_word_count: n });
             }}

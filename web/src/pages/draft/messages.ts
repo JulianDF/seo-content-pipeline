@@ -16,14 +16,14 @@ export const draftMessages = {
   "draft.status.queued": "Waiting to be written",
   "draft.status.working": "AI at work",
   "draft.status.outline_review": "Paused by a removed step",
-  "draft.status.review": "In review",
+  "draft.status.review": "Ready for review",
   "draft.status.failed": "Writing failed",
   "draft.status.pushed": "Pushed to WordPress",
   "draft.status.archived": "Archived",
 
   "draft.title.label": "Article title",
   "draft.title.placeholder": "Article title",
-  "draft.title.required": "The article needs a title before it can be saved.",
+  "draft.title.required": "The title needs at least 3 characters before it can be saved.",
   "draft.editor.label": "Article text",
   "draft.editor.placeholder": "Start writing the article",
 
@@ -98,7 +98,10 @@ export const draftMessages = {
 
   "draft.failed.title": "Writing failed",
   "draft.failed.noReason": "The job stopped without a reason.",
-  "draft.failed.hasText": "The text written so far is below and can be edited.",
+  "draft.failed.hasText":
+    "The text written so far is below. You can edit it, continue with it as it is, or try again.",
+  "draft.failed.continue": "Continue with this text",
+  "draft.failed.continueFailed": "Could not continue with this text",
   "draft.failed.noText": "No text was written. Try again; finished steps are not repeated.",
   "draft.failed.retry": "Try again",
   "draft.failed.retryFailed": "Could not restart writing",
@@ -107,6 +110,9 @@ export const draftMessages = {
   "draft.pushed.body": "It is a draft post on your site. Publish it from WordPress.",
   "draft.pushed.bodyAt":
     "Pushed {time}. It is a draft post on your site; publish it from WordPress.",
+  "draft.pushed.liveTitle": "Published on your site",
+  "draft.pushed.liveBody": "The post is live.",
+  "draft.pushed.liveBodyAt": "Pushed {time}. The post is live.",
   "draft.pushed.view": "Open the post",
   "draft.pushed.edit": "Edit in WordPress",
 
@@ -126,9 +132,8 @@ export const draftMessages = {
   "draft.outline.noLinks": "No internal links are planned.",
   "draft.outline.linkIn": "In: {section}",
 
-  "draft.tab.review": "Editor's review",
+  "draft.tab.review": "Review",
   "draft.tab.rewrite": "Rewrite",
-  "draft.tab.outline": "Outline",
   "draft.tab.images": "Images",
   "draft.tab.history": "History",
   "draft.tab.details": "Details",
@@ -150,12 +155,24 @@ export const draftMessages = {
   "draft.review.verdict.approve": "The AI editor changed nothing",
   "draft.review.verdict.revised": "The AI editor's changes are in the text",
   "draft.review.verdict.needs_person": "The article needs you",
+  "draft.review.allHandled": "All the editor's open points are handled",
+  "draft.review.allHandledBody": "They are listed below. You can reopen one.",
   "draft.review.verdict.approveBody": "Any suggestions are in the notes below.",
   "draft.review.verdict.revisedBody":
     "The draft was changed once after the editor read it, and not read again. Look at the changes yourself.",
   "draft.review.verdict.needsPersonBody":
-    "The editor found a problem that changes to the text could not repair. You decide. You can still push.",
-  "draft.review.blocking": "Problems the editor raised: {count}",
+    "The editor left an open point that changes to the text could not repair. You decide. You can still push.",
+  "draft.review.blocking": "Open points from the editor: {count}",
+  "draft.review.markHandled": "Mark as handled",
+  "draft.review.reopen": "Reopen",
+  "draft.review.status.handled": "Handled",
+  "draft.review.handledSummary": "Handled: {problem}",
+  "draft.review.markFailed": "Could not update the point",
+  "draft.review.pointChanged": "The review changed. Check the points again.",
+  "draft.history.open": "Version history",
+  "draft.history.back": "Back to {tab}",
+  "draft.details.plan": "Outline and plan",
+  "draft.images.askAdmin": "Ask an admin to set it up.",
   "draft.review.kind.must_rule": "Missed must rule",
   "draft.review.kind.wrong_claim": "Wrong claim",
   "draft.review.kind.broken_promise": "Broken promise",
@@ -163,7 +180,8 @@ export const draftMessages = {
   "draft.review.status.open": "Still open",
   "draft.review.problem": "Problem",
   "draft.review.edits": "What the editor changed: {count}",
-  "draft.review.editsHelp": "The History tab has the draft from before these changes.",
+  "draft.review.editsHelp":
+    "Version history, in the top bar, has the draft from before these changes.",
   "draft.review.before": "Before",
   "draft.review.after": "After",
   "draft.review.nothing": "(nothing)",
@@ -268,7 +286,7 @@ export const draftMessages = {
 
   "draft.exemplars.title": "Voice examples used",
   "draft.exemplars.none":
-    "No voice examples were available, so the writer relied on the voice profile, the brand brief and the style guide. Pin a post in Settings, or add a text on the Style guide page.",
+    "No voice examples were available, so the writer relied on the voice profile, the brand brief and the style guide. Pin a post or add a text on the Style guide page.",
   "draft.exemplars.help":
     "Texts the writer read to catch the voice. It took tone and rhythm, not content.",
   "draft.exemplars.kind.site_post": "Post from your site",
@@ -360,7 +378,7 @@ export const draftMessages = {
   "draft.rewrite.sectionMissing": "A comment points at a section that no longer exists.",
   "draft.rewrite.oneAtATime":
     "One rewrite runs at a time. Its suggestions appear above when it is done.",
-  "draft.rewrite.readOnly": "Rewrites are available while the article is in review.",
+  "draft.rewrite.readOnly": "Rewrites are available while the article is ready for review.",
   "draft.rewrite.progress": "Rewriting",
   "draft.rewrite.stepPlan": "AI plans the changes",
   "draft.rewrite.pending": "Suggestions to review: {count}",
@@ -541,7 +559,7 @@ export const draftMessages = {
   "draft.push.running": "Pushing",
   "draft.push.failed": "Could not start the push",
   "draft.push.notConnected": "WordPress is not connected.",
-  "draft.push.openSettings": "Open Settings",
+  "draft.push.openWordpress": "Open WordPress settings",
   "draft.push.saving": "Waiting for your changes to save.",
   "draft.push.unsaved": "Your changes are not saved.",
   "draft.push.noTitle": "The article needs a title.",
@@ -550,9 +568,9 @@ export const draftMessages = {
   "draft.push.openComments": "Open editor comments: {count}. You can still push.",
   "draft.push.dialogTitle": "Push to WordPress",
   "draft.push.dialogBody": "The article is sent as a draft post. Nothing is published.",
-  "draft.before.title": "Open for this article",
+  "draft.before.title": "Before you push",
   "draft.before.body": "The article goes to WordPress as a draft. You can push it as it is.",
-  "draft.before.failed": "Could not look for open points. You can still push.",
+  "draft.before.failed": "Could not check the images and links. You can still push.",
   "draft.before.altFeatured": "The featured image has no alt text.",
   "draft.before.altSections": "Images in sections without alt text: {count}.",
   "draft.before.altFix": "Add it in the Images tab",
@@ -583,7 +601,7 @@ export const draftMessages = {
 
   "draft.details.savedNote":
     "Saved with the text. Changing the keyword, slug or SEO fields makes the measurements out of date.",
-  "draft.details.lockedNote": "These can only be changed while the draft is in review.",
+  "draft.details.lockedNote": "These can only be changed while the draft is ready for review.",
   "draft.details.keywordHelp": "The phrase this article should rank for.",
   "draft.details.secondary": "Secondary keywords",
   "draft.details.secondaryHelp": "Related phrases to work in. Enter or comma adds one.",
@@ -591,7 +609,6 @@ export const draftMessages = {
   "draft.details.lengthHelp":
     "Words the writer aims for, {min} to {max}. Empty lets the writer decide.",
   "draft.details.lengthUnit": "words",
-  "draft.details.lengthRange": "Enter a whole number between 150 and 8,000, or leave it empty.",
   "draft.details.planLength": "The current plan is for about {count} words.",
   "draft.details.categoriesHelp":
     "Matched to WordPress categories when you push. Missing ones are reported, never created.",
@@ -600,14 +617,6 @@ export const draftMessages = {
   "draft.details.playbookValue": "Version {n}",
   "draft.push.changedElsewhere":
     "The article changed since you opened it. It was loaded again; look it over and push again.",
-
-  "draft.refresh.create": "Create a refresh",
-  "draft.refresh.failed": "Could not create a refresh",
-  "draft.refresh.open": "A refresh of this post is already open.",
-  "draft.refresh.openIt": "Open it",
-  "draft.refresh.notSynced":
-    "The WordPress post is not among the synced posts yet. Sync WordPress, then try again.",
-  "draft.refresh.notPushed": "Only a pushed article can be refreshed.",
 
   "draft.images.proposalTitle": "Proposed image",
   "draft.images.proposalFor": "Made for: {slot}",

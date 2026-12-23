@@ -81,8 +81,8 @@ export function render(input: Input): Rendered {
     case "source_suggestions_pending":
       return {
         title: "Suggested sources waiting for a decision",
-        body: `The search for playbook sources has new suggestions: ${typeof p.count === "number" ? p.count : "some"}. Accept or reject each one on the Playbook page.`,
-        link: `${base}/playbook?tab=learning`,
+        body: `The search for playbook sources has new suggestions: ${typeof p.count === "number" ? p.count : "some"}. Accept or reject each one on the Playbook page, Sources tab.`,
+        link: `${base}/playbook?tab=sources`,
       };
     case "style_proposal_pending":
       return {

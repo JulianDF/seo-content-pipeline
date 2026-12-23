@@ -2347,7 +2347,19 @@ for (const p of [pushedA, pushedB]) {
     })
     .where(eq(articles.id, p.article.id));
 }
-// wp_posts rows for the two pushed articles, so that search metrics and outcomes can join them
+// Pushed but not yet published in WordPress: no wp_posts row, so it is listed on Published.
+await bodyArticle(SPECS.moka as Spec, "pushed", 6, {
+  title: "Moka Pot Coffee Without the Bitter Edge",
+  imageIndex: 3,
+  extra: {
+    slug: "moka-pot-without-bitterness",
+    wpPostId: 4103,
+    wpUrl: `${SITE_URL}/?p=4103`,
+    wpEditUrl: `${SITE_URL}/wp-admin/post.php?post=4103&action=edit`,
+    pushedAt: ago(1),
+  },
+});
+// wp_posts rows for the two published ones, so that search metrics and outcomes can join them
 const pushedPosts = new Map<number, typeof wpPosts.$inferSelect>();
 for (const p of [pushedA, pushedB]) {
   const a = p.article;

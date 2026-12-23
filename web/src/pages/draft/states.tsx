@@ -1,10 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { z } from "zod";
-import { ApiError, api } from "../../api/client.js";
-import { errorField, useApiErrorToast } from "../../api/errors.js";
+import { api } from "../../api/client.js";
+import { useApiErrorToast } from "../../api/errors.js";
 import { qk } from "../../api/keys.js";
 import { formatDateTime, t } from "../../i18n/t.js";
 import { Banner } from "../../ui/Banner.js";
@@ -13,7 +11,7 @@ import { JobProgress } from "../../ui/JobProgress.js";
 import { Link } from "../../ui/Link.js";
 import { Robot } from "../../ui/Robot.js";
 import { robotFor } from "../../ui/robotSteps.js";
-import { refreshStartSchema } from "./api.js";
+import { RefreshDialog, useRefreshOptions } from "../published/RefreshDialog.js";
 import { useDraft } from "./context.js";
 import s from "./draft.module.css";
 
@@ -26,7 +24,7 @@ export const WRITER_STEPS = [
 
 /** Messages above the title for failed, pushed and archived articles. */
 export function ArticleStateBanner() {
-  const { detail } = useDraft();
+  const { detail, ensureSaved } = useDraft();
   const a = detail.article;
   const qc = useQueryClient();
   const showError = useApiErrorToast();
@@ -40,43 +38,25 @@ export function ArticleStateBanner() {
     onError: (err) =>
       showError(err, { title: t("draft.failed.retryFailed"), retry: () => retry.mutate() }),
   });
-  const navigate = useNavigate();
-  // What the server said when a refresh could not be created, shown under the pushed banner.
-  const [refreshProblem, setRefreshProblem] = useState<{
-    text: string;
-    openId?: string;
-    settings?: boolean;
-  } | null>(null);
-  const refresh = useMutation({
-    mutationFn: () => api.post(`/api/articles/${a.id}/refresh`, {}, refreshStartSchema),
-    onSuccess: (res) => {
+  // Keep the text as it is and go on to review and push, without running the writer again.
+  const carryOn = useMutation({
+    mutationFn: async () => {
+      if (!(await ensureSaved())) throw new Error("unsaved");
+      return api.send("POST", `/api/articles/${a.id}/continue`);
+    },
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.articles.all() });
       void qc.invalidateQueries({ queryKey: qk.nav.counts() });
-      navigate(`/drafts/${res.id}`);
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
-        if (err.code === "refresh_open") {
-          const openId = errorField(err, "article_id", z.string());
-          setRefreshProblem({ text: t("draft.refresh.open"), ...(openId ? { openId } : {}) });
-          return;
-        }
-        if (err.code === "post_not_synced") {
-          setRefreshProblem({
-            text: err.serverMessage ?? t("draft.refresh.notSynced"),
-            settings: true,
-          });
-          return;
-        }
-        if (err.code === "not_pushed") {
-          setRefreshProblem({ text: t("draft.refresh.notPushed") });
-          void qc.invalidateQueries({ queryKey: qk.articles.detail(a.id) });
-          return;
-        }
-      }
-      showError(err, { title: t("draft.refresh.failed") });
+      if (err instanceof Error && err.message === "unsaved") return;
+      showError(err, { title: t("draft.failed.continueFailed") });
     },
   });
+  // A pushed article: whether its post can be refreshed yet.
+  const refreshPath = `/api/articles/${a.id}/refresh`;
+  const refresh = useRefreshOptions(refreshPath, a.status === "pushed").data;
+  const [refreshing, setRefreshing] = useState(false);
   const unarchive = useMutation({
     mutationFn: () => api.send("POST", `/api/articles/${a.id}/unarchive`),
     onSuccess: () => {
@@ -116,14 +96,27 @@ export function ArticleStateBanner() {
         title={t("draft.failed.title")}
         className={s.stateBanner}
         action={
-          <Button
-            size="sm"
-            variant="primary"
-            loading={retry.isPending}
-            onClick={() => retry.mutate()}
-          >
-            {t("draft.failed.retry")}
-          </Button>
+          <div className={s.actions}>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={retry.isPending}
+              disabled={carryOn.isPending}
+              onClick={() => retry.mutate()}
+            >
+              {t("draft.failed.retry")}
+            </Button>
+            {detail.current_version && (
+              <Button
+                size="sm"
+                loading={carryOn.isPending}
+                disabled={retry.isPending}
+                onClick={() => carryOn.mutate()}
+              >
+                {t("draft.failed.continue")}
+              </Button>
+            )}
+          </div>
         }
       >
         <p>{reason}</p>
@@ -132,52 +125,61 @@ export function ArticleStateBanner() {
     );
   }
   if (a.status === "pushed") {
+    const waiting = refresh?.state === "post_not_synced" || refresh?.state === "post_not_published";
+    // A pushed refresh points at a post that was live before, so that says nothing about it.
+    const live = a.kind !== "refresh" && (refresh?.state === "ready" || refresh?.state === "open");
     return (
-      <Banner
-        tone="success"
-        title={t("draft.pushed.title")}
-        className={s.stateBanner}
-        action={
-          <Button
-            size="sm"
-            icon={<RefreshCw aria-hidden="true" />}
-            loading={refresh.isPending}
-            onClick={() => {
-              setRefreshProblem(null);
-              refresh.mutate();
-            }}
-          >
-            {t("draft.refresh.create")}
-          </Button>
-        }
-      >
-        <p>
-          {a.pushed_at
-            ? t("draft.pushed.bodyAt", { time: formatDateTime(a.pushed_at) })
-            : t("draft.pushed.body")}
-        </p>
-        {refreshProblem && (
-          <p className={s.warnText} role="status">
-            {refreshProblem.text}{" "}
-            {refreshProblem.openId && (
-              <Link to={`/drafts/${refreshProblem.openId}`}>{t("draft.refresh.openIt")}</Link>
-            )}
-            {refreshProblem.settings && <Link to="/settings">{t("draft.push.openSettings")}</Link>}
+      <>
+        <Banner
+          tone="success"
+          title={t(live ? "draft.pushed.liveTitle" : "draft.pushed.title")}
+          className={s.stateBanner}
+          action={
+            refresh?.state === "ready" ? (
+              <Button
+                size="sm"
+                icon={<RefreshCw aria-hidden="true" />}
+                onClick={() => setRefreshing(true)}
+              >
+                {t("refresh.action")}
+              </Button>
+            ) : undefined
+          }
+        >
+          <p>
+            {a.pushed_at
+              ? t(live ? "draft.pushed.liveBodyAt" : "draft.pushed.bodyAt", {
+                  time: formatDateTime(a.pushed_at),
+                })
+              : t(live ? "draft.pushed.liveBody" : "draft.pushed.body")}
           </p>
-        )}
-        <p className={s.linkRow}>
-          {a.wp_url && (
-            <Link to={a.wp_url} external>
-              {t("draft.pushed.view")}
-            </Link>
+          {waiting && (
+            <p>
+              {t("refresh.next")}{" "}
+              <Link to="/settings/wordpress">{t("draft.push.openWordpress")}</Link>
+            </p>
           )}
-          {a.wp_edit_url && (
-            <Link to={a.wp_edit_url} external>
-              {t("draft.pushed.edit")}
-            </Link>
+          {refresh?.state === "open" && (
+            <p>
+              {t("refresh.open")}{" "}
+              <Link to={`/drafts/${refresh.open_article_id}`}>{t("refresh.openIt")}</Link>
+            </p>
           )}
-        </p>
-      </Banner>
+          <p className={s.linkRow}>
+            {a.wp_url && (
+              <Link to={a.wp_url} external>
+                {t("draft.pushed.view")}
+              </Link>
+            )}
+            {a.wp_edit_url && (
+              <Link to={a.wp_edit_url} external>
+                {t("draft.pushed.edit")}
+              </Link>
+            )}
+          </p>
+        </Banner>
+        {refreshing && <RefreshDialog path={refreshPath} onClose={() => setRefreshing(false)} />}
+      </>
     );
   }
   if (a.status === "archived") {

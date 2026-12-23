@@ -11,7 +11,7 @@ import { Button } from "../../ui/Button.js";
 import { Checkbox } from "../../ui/Checkbox.js";
 import { ConfirmDialog } from "../../ui/ConfirmDialog.js";
 import { ContentScope } from "../../ui/ContentScope.js";
-import { Dialog } from "../../ui/Dialog.js";
+import { Dialog, DialogCancel } from "../../ui/Dialog.js";
 import { EmptyState } from "../../ui/EmptyState.js";
 import { Field } from "../../ui/Field.js";
 import { Link } from "../../ui/Link.js";
@@ -45,6 +45,7 @@ type FormValues = {
 
 function ReferenceDialog({
   existing,
+  pinFull = false,
   busy,
   error,
   onClose,
@@ -52,6 +53,8 @@ function ReferenceDialog({
 }: {
   /** The text being edited, or undefined when adding. */
   existing?: ReferenceT | undefined;
+  /** No room for another pinned example. */
+  pinFull?: boolean;
   busy: boolean;
   error: string | null;
   onClose: () => void;
@@ -65,7 +68,7 @@ function ReferenceDialog({
     mode: "text",
     text: existing?.text ?? "",
     url: "",
-    pinned: true,
+    pinned: !pinFull,
   });
   const [touched, setTouched] = useState(false);
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
@@ -99,11 +102,15 @@ function ReferenceDialog({
       size="lg"
       dismissOnBackdrop={false}
       busy={busy}
+      dirty={
+        v.label !== (existing?.label ?? "") ||
+        v.note !== (existing?.note ?? "") ||
+        v.text !== (existing?.text ?? "") ||
+        v.url !== ""
+      }
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
           <Button variant="primary" type="submit" form={formId} loading={busy}>
             {editing ? t("styleGuide.refs.editSave") : t("styleGuide.refs.addConfirm")}
           </Button>
@@ -169,7 +176,11 @@ function ReferenceDialog({
           <TextInput value={v.note} maxLength={500} onChange={(e) => set("note", e.target.value)} />
         </Field>
         {!editing && (
-          <Checkbox checked={v.pinned} onChange={(e) => set("pinned", e.target.checked)}>
+          <Checkbox
+            checked={v.pinned}
+            disabled={pinFull}
+            onChange={(e) => set("pinned", e.target.checked)}
+          >
             {t("styleGuide.refs.pinOnAdd")}
           </Checkbox>
         )}
@@ -181,7 +192,15 @@ function ReferenceDialog({
 /**
  * Texts added by hand as examples of voice. Anyone can read them; only an admin changes them.
  */
-export function References({ isAdmin, lang }: { isAdmin: boolean; lang: string }) {
+export function References({
+  isAdmin,
+  lang,
+  pinFull,
+}: {
+  isAdmin: boolean;
+  lang: string;
+  pinFull: boolean;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const showError = useApiErrorToast();
@@ -241,16 +260,13 @@ export function References({ isAdmin, lang }: { isAdmin: boolean; lang: string }
   });
 
   const list = refs.data?.references ?? [];
-  const pinnedCount = list.filter((r) => r.pinned).length;
   const full = list.length >= MAX_REFERENCE_TEXTS;
 
   return (
     <section className={s.section} aria-labelledby="refs-heading">
       <h2 id="refs-heading" className={s.heading}>
-        {t("styleGuide.refs.heading")}
+        {t("styleGuide.refs.textsHeading")}
       </h2>
-      <p className={s.muted}>{t("styleGuide.refs.intro")}</p>
-      <p className={s.muted}>{t("styleGuide.refs.order")}</p>
 
       {refs.isPending ? (
         <Skeleton variant="text" lines={3} />
@@ -267,7 +283,7 @@ export function References({ isAdmin, lang }: { isAdmin: boolean; lang: string }
         </Banner>
       ) : list.length === 0 ? (
         <EmptyState title={t("styleGuide.refs.empty.title")}>
-          {t("styleGuide.refs.empty.body")}
+          {isAdmin ? t("styleGuide.refs.empty.body") : null}
         </EmptyState>
       ) : (
         <>
@@ -275,7 +291,6 @@ export function References({ isAdmin, lang }: { isAdmin: boolean; lang: string }
             {t("styleGuide.refs.count", {
               count: list.length,
               max: MAX_REFERENCE_TEXTS,
-              pinned: pinnedCount,
             })}
           </p>
           <ul className={s.list}>
@@ -323,6 +338,7 @@ export function References({ isAdmin, lang }: { isAdmin: boolean; lang: string }
                       size="sm"
                       variant="quiet"
                       icon={r.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                      disabled={!r.pinned && pinFull}
                       aria-label={t(
                         r.pinned ? "styleGuide.refs.unpinLabel" : "styleGuide.refs.pinLabel",
                         {
@@ -385,6 +401,7 @@ export function References({ isAdmin, lang }: { isAdmin: boolean; lang: string }
 
       {adding && (
         <ReferenceDialog
+          pinFull={pinFull}
           busy={add.isPending}
           error={formError}
           onClose={() => setAdding(false)}

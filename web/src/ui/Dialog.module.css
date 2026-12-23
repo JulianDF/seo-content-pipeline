@@ -12,6 +12,8 @@
   box-shadow: var(--shadow-float);
   overflow: auto;
   overscroll-behavior: contain;
+  /* Keep a focused field clear of the sticky footer. */
+  scroll-padding-block-end: 6rem;
 }
 .dialog[open] {
   animation: enter var(--duration-slow) var(--ease-standard);
@@ -36,6 +38,9 @@
   flex-direction: column;
   padding: var(--space-5) var(--space-5) var(--space-5);
   gap: var(--space-3);
+}
+.frame[hidden] {
+  display: none;
 }
 .header {
   display: flex;
@@ -70,8 +75,13 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
-  padding-block-start: var(--space-3);
-  margin-block-start: var(--space-2);
+  /* The buttons stay in view when the content is taller than the screen. */
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  padding-block: var(--space-3) var(--space-5);
+  margin-block: var(--space-2) calc(-1 * var(--space-5));
   border-block-start: var(--rule-width) solid var(--color-rule);
 }
 @keyframes enter {

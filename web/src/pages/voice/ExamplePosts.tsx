@@ -2,23 +2,23 @@ import { MAX_EXEMPLAR_POSTS } from "@scp/shared/articles";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Pin, PinOff, Search } from "lucide-react";
 import { useState } from "react";
-import { api } from "../../../api/client.js";
-import { qk } from "../../../api/keys.js";
-import { useSiteLanguage } from "../../../hooks/useSiteLanguage.js";
-import { formatDate, t } from "../../../i18n/t.js";
-import { Banner } from "../../../ui/Banner.js";
-import { Button } from "../../../ui/Button.js";
-import { ContentScope } from "../../../ui/ContentScope.js";
-import { EmptyState } from "../../../ui/EmptyState.js";
-import { Field } from "../../../ui/Field.js";
-import { Link } from "../../../ui/Link.js";
-import { Pagination } from "../../../ui/Pagination.js";
-import { Skeleton } from "../../../ui/Skeleton.js";
-import { Tag } from "../../../ui/Tag.js";
-import { TextInput } from "../../../ui/TextInput.js";
-import { describeError } from "../common.js";
-import s from "../common.module.css";
-import { type WordPressPostPage, wordpressPostPageSchema } from "../schemas.js";
+import { api } from "../../api/client.js";
+import { qk } from "../../api/keys.js";
+import { useSiteLanguage } from "../../hooks/useSiteLanguage.js";
+import { formatDate, t } from "../../i18n/t.js";
+import { Banner } from "../../ui/Banner.js";
+import { Button } from "../../ui/Button.js";
+import { ContentScope } from "../../ui/ContentScope.js";
+import { EmptyState } from "../../ui/EmptyState.js";
+import { Field } from "../../ui/Field.js";
+import { Link } from "../../ui/Link.js";
+import { Pagination } from "../../ui/Pagination.js";
+import { Skeleton } from "../../ui/Skeleton.js";
+import { Tag } from "../../ui/Tag.js";
+import { TextInput } from "../../ui/TextInput.js";
+import { describeError } from "../settings/common.js";
+import s from "../settings/common.module.css";
+import { type WordPressPostPage, wordpressPostPageSchema } from "../settings/schemas.js";
 import p from "./examplePosts.module.css";
 
 /** The most pages looked through to find the titles of posts that are already pinned. */
@@ -33,9 +33,12 @@ type PostRow = WordPressPostPage["posts"][number];
 export function ExamplePosts({
   selected,
   disabled,
+  pinnedTexts,
   onChange,
 }: {
   selected: string[];
+  /** Pinned texts, which count towards the same limit. */
+  pinnedTexts: number;
   disabled: boolean;
   onChange: (ids: string[]) => void;
 }) {
@@ -81,21 +84,15 @@ export function ExamplePosts({
   });
   for (const post of resolved.data ?? []) known.set(post.id, post);
 
-  const full = selected.length >= MAX_EXEMPLAR_POSTS;
-  const titleOf = (id: string) => known.get(id)?.title || t("settings.writing.examples.unknown");
+  const full = selected.length + pinnedTexts >= MAX_EXEMPLAR_POSTS;
+  const titleOf = (id: string) => known.get(id)?.title || t("styleGuide.posts.unknown");
   const pageCount = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.page_size)) : 1;
 
   return (
     <div className={s.form}>
       <div className={p.pinned}>
-        <p className={s.muted} aria-live="polite">
-          {t("settings.writing.examples.pinned", {
-            count: selected.length,
-            max: MAX_EXEMPLAR_POSTS,
-          })}
-        </p>
         {selected.length === 0 ? (
-          <p className={s.muted}>{t("settings.writing.examples.none")}</p>
+          <p className={s.muted}>{t("styleGuide.posts.none")}</p>
         ) : (
           <ul className={p.list}>
             {selected.map((id) => (
@@ -108,10 +105,10 @@ export function ExamplePosts({
                   variant="quiet"
                   icon={<PinOff aria-hidden="true" />}
                   disabled={disabled}
-                  aria-label={t("settings.writing.examples.unpinLabel", { title: titleOf(id) })}
+                  aria-label={t("styleGuide.posts.unpinLabel", { title: titleOf(id) })}
                   onClick={() => onChange(selected.filter((x) => x !== id))}
                 >
-                  {t("settings.writing.examples.unpin")}
+                  {t("styleGuide.posts.unpin")}
                 </Button>
               </li>
             ))}
@@ -119,12 +116,12 @@ export function ExamplePosts({
         )}
       </div>
 
-      <Field label={t("settings.writing.examples.search")}>
+      <Field label={t("styleGuide.posts.search")}>
         <TextInput
           type="search"
           prefix={<Search aria-hidden="true" size={16} />}
           value={term}
-          placeholder={t("settings.writing.examples.searchPlaceholder")}
+          placeholder={t("styleGuide.posts.searchPlaceholder")}
           onChange={(e) => {
             setTerm(e.target.value);
             setPage(1);
@@ -137,7 +134,7 @@ export function ExamplePosts({
       ) : list.isError ? (
         <Banner
           tone="danger"
-          title={t("settings.writing.examples.loadFailed")}
+          title={t("styleGuide.posts.loadFailed")}
           action={
             <Button size="sm" onClick={() => void list.refetch()}>
               {t("common.retry")}
@@ -148,13 +145,13 @@ export function ExamplePosts({
         </Banner>
       ) : list.data.posts.length === 0 ? (
         q ? (
-          <p className={s.muted}>{t("settings.writing.examples.noMatch")}</p>
+          <p className={s.muted}>{t("styleGuide.posts.noMatch")}</p>
         ) : (
-          <EmptyState title={t("settings.writing.examples.empty")} />
+          <EmptyState title={t("styleGuide.posts.empty")} />
         )
       ) : (
         <>
-          {full && <p className={s.muted}>{t("settings.writing.examples.full")}</p>}
+          {full && <p className={s.muted}>{t("styleGuide.posts.full")}</p>}
           <ul className={p.list}>
             {list.data.posts.map((post) => {
               const on = selected.includes(post.id);
@@ -174,30 +171,28 @@ export function ExamplePosts({
                       {[
                         post.published_at ? formatDate(post.published_at) : null,
                         post.word_count
-                          ? t("settings.writing.examples.words", { count: post.word_count })
+                          ? t("styleGuide.posts.words", { count: post.word_count })
                           : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
                   </div>
-                  {on ? <Tag tone="accent">{t("settings.writing.examples.pinnedTag")}</Tag> : null}
+                  {on ? <Tag tone="accent">{t("styleGuide.posts.pinnedTag")}</Tag> : null}
                   <Button
                     size="sm"
                     variant={on ? "quiet" : "secondary"}
                     icon={on ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
                     disabled={disabled || (!on && full)}
                     aria-label={t(
-                      on
-                        ? "settings.writing.examples.unpinLabel"
-                        : "settings.writing.examples.pinLabel",
+                      on ? "styleGuide.posts.unpinLabel" : "styleGuide.posts.pinLabel",
                       { title: post.title },
                     )}
                     onClick={() =>
                       onChange(on ? selected.filter((x) => x !== post.id) : [...selected, post.id])
                     }
                   >
-                    {on ? t("settings.writing.examples.unpin") : t("settings.writing.examples.pin")}
+                    {on ? t("styleGuide.posts.unpin") : t("styleGuide.posts.pin")}
                   </Button>
                 </li>
               );
@@ -214,9 +209,6 @@ export function ExamplePosts({
           )}
         </>
       )}
-      <p className={s.muted}>
-        <Link to="/style-guide">{t("settings.writing.examples.styleLink")}</Link>
-      </p>
     </div>
   );
 }

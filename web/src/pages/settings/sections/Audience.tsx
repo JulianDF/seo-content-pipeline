@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../api/client.js";
 import { qk } from "../../../api/keys.js";
+import { useUnsaved } from "../../../hooks/useUnsaved.js";
 import { formatNumber, formatRelative, t } from "../../../i18n/t.js";
 import { Banner } from "../../../ui/Banner.js";
 import { Button } from "../../../ui/Button.js";
@@ -192,6 +193,7 @@ function SeedTopics({ admin }: { admin: boolean }) {
   const saved = profile.data?.profile.seed_topics ?? [];
   const values = draft ?? saved;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  useUnsaved(admin && dirty);
 
   return (
     <Group
@@ -224,10 +226,7 @@ function SeedTopics({ admin }: { admin: boolean }) {
                 disabled={!dirty}
                 onClick={async () => {
                   if (!profile.data || !draft) return;
-                  const ok = await save(
-                    { ...profile.data.profile, seed_topics: draft },
-                    t("settings.site.saveFailed"),
-                  );
+                  const ok = await save({ seed_topics: draft }, t("settings.site.saveFailed"));
                   if (ok) {
                     setDraft(null);
                     toast.show({ tone: "success", title: t("settings.site.saved") });

@@ -2,7 +2,6 @@
 export const ideasMessages = {
   "ideas.description": "What to write next, and why. Pick the ones worth a draft.",
   "ideas.suggest": "Suggest more ideas",
-  "ideas.add": "Add my own idea",
 
   "ideas.tabs.label": "Idea status",
   "ideas.tab.open": "Open",
@@ -14,10 +13,10 @@ export const ideasMessages = {
   "ideas.filter.searchPlaceholder": "Search title, keyword or angle",
   "ideas.filter.kind": "Kind",
   "ideas.filter.kindAll": "All kinds",
-  "ideas.filter.cluster": "Topic cluster",
-  "ideas.filter.clusterAll": "All clusters",
+  "ideas.filter.cluster": "Topic group",
+  "ideas.filter.clusterAll": "All topic groups",
   "ideas.filter.clear": "Clear filters",
-  "ideas.filter.clusterUnknown": "A cluster that is no longer active",
+  "ideas.filter.clusterUnknown": "A topic group that is no longer active",
 
   "ideas.kind.new": "New article",
   "ideas.kind.refresh": "Refresh",
@@ -31,7 +30,7 @@ export const ideasMessages = {
 
   "ideas.row.keyword": "Keyword",
   "ideas.row.intent": "Intent",
-  "ideas.row.cluster": "Cluster",
+  "ideas.row.cluster": "Topic group",
   "ideas.row.noKeyword": "No keyword yet",
   "ideas.row.score": "Score {score}",
   "ideas.row.scoreLabel": "Ranking score {score} out of 100",
@@ -67,7 +66,7 @@ export const ideasMessages = {
   "ideas.length.help":
     "Words the writer aims for, {min} to {max}. Empty uses the default from Settings, Writing.",
   "ideas.length.unit": "words",
-  "ideas.length.invalid": "Enter a whole number between 200 and 5,000, or leave it empty.",
+  "ideas.length.invalid": "Enter a whole number between {min} and {max}, or leave it empty.",
   "ideas.detail.targetWords": "Target length",
   "ideas.detail.targetWordsValue": "About {count} words",
   "ideas.detail.writerNotes": "Notes for the writer",
@@ -135,6 +134,10 @@ export const ideasMessages = {
     "No writing model is set up. Add an API key for a model provider in Settings, then come back.",
   "ideas.setup.no_signals":
     "There is no audience data to work from. Import an audience or keyword report in Settings, then come back.",
+  "ideas.setup.no_model.editor":
+    "No writing model is set up. Ask an admin to add an API key for a model provider.",
+  "ideas.setup.no_signals.editor":
+    "There is no audience data to work from. Ask an admin to import an audience or keyword report.",
   "ideas.setup.action": "Open Settings",
   "ideas.dup.text":
     "Duplicates are found by shared words, because embeddings are not set up. Similar ideas may slip through.",
@@ -210,12 +213,20 @@ export const ideasMessages = {
   "ideas.edit.titleShort": "Enter a title of at least 3 characters.",
   "ideas.edit.nothing": "Change something to save.",
 
-  "ideas.create.title": "Add my own idea",
-  "ideas.create.description":
-    "Write down an idea of your own. It joins the list and can be written like any other.",
+  "ideas.new.title": "New article",
+  "ideas.new.description": "Save it as an idea for later, or have the writer start on it now.",
+  "ideas.new.save": "Save as idea",
+  "ideas.new.write": "Write now",
+  "ideas.new.writeFailed": "Could not start writing",
+  "ideas.new.openIdeas": "Open Ideas",
+  "ideas.new.overlapTitle": "A post already ranks for this keyword",
+  "ideas.new.overlapBody":
+    "Refreshing that post usually does better than a second article that competes with it.",
+  "ideas.new.back": "Back",
+  "ideas.new.writeAnyway": "Write a new article anyway",
+
   "ideas.create.titleField": "Working title",
   "ideas.create.keyword": "Target keyword",
-  "ideas.create.submit": "Add idea",
   "ideas.create.failed": "Could not add the idea",
   "ideas.create.addedTitle": "Idea added",
   "ideas.create.addedBody": "It is on the Open list.",

@@ -18,17 +18,24 @@ export function useSiteProfile() {
   });
 }
 
-/** Saves the whole profile (the API replaces it) and refreshes everything that depends on it. */
+/**
+ * Saves some profile fields. The API replaces the whole profile, so the change is applied to a
+ * freshly read one: fields edited on another page are not overwritten with stale values.
+ */
 export function useSaveProfile() {
   const qc = useQueryClient();
   const { run, pending } = useAction();
   /** The error of the last failed save, so a form can mark the fields the server named. */
   const [error, setError] = useState<unknown>(null);
-  async function save(profile: SiteProfile, errorTitle: string): Promise<boolean> {
+  async function save(patch: Partial<SiteProfile>, errorTitle: string): Promise<boolean> {
     setError(null);
-    const res = await run(() => api.put("/api/site/profile", profile, profileResponseSchema), {
-      title: errorTitle,
-    });
+    const res = await run(
+      async () => {
+        const fresh = await api.get("/api/site/profile", profileResponseSchema);
+        return api.put("/api/site/profile", { ...fresh.profile, ...patch }, profileResponseSchema);
+      },
+      { title: errorTitle },
+    );
     if (!res.ok) setError(res.error);
     if (res.ok) {
       qc.setQueryData(qk.settings.item("profile"), res.value);

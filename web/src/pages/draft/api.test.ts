@@ -163,3 +163,14 @@ describe("draftRowSchema", () => {
     expect(row.editor_verdict).toBe("needs_person");
   });
 });
+
+describe("an editor point the person handled", () => {
+  it("parses in the report", () => {
+    const [first] = report.blocking;
+    const parsed = editorialReportSchema.parse({
+      ...report,
+      blocking: [{ ...first, status: "handled" }],
+    });
+    expect(parsed.blocking[0]?.status).toBe("handled");
+  });
+});

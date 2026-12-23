@@ -1,9 +1,5 @@
-import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { z } from "zod";
-import { api } from "../../api/client.js";
-import { useApiErrorToast } from "../../api/errors.js";
+import { useState } from "react";
 import { useSiteLanguage } from "../../hooks/useSiteLanguage.js";
 import { formatDate, formatNumber, t } from "../../i18n/t.js";
 import { Banner } from "../../ui/Banner.js";
@@ -13,7 +9,6 @@ import { EmptyState } from "../../ui/EmptyState.js";
 import { Link } from "../../ui/Link.js";
 import { Skeleton } from "../../ui/Skeleton.js";
 import { Table, type TableColumn } from "../../ui/Table.js";
-import { useToast } from "../../ui/Toast.js";
 import { type PageDetail, useAllPages, useDetail } from "./api.js";
 import { BeforeAfter } from "./BeforeAfter.js";
 import { Change } from "./Change.js";
@@ -22,6 +17,7 @@ import { ExperimentTags } from "./ExperimentTags.js";
 import { ApiErrorLike } from "./errorLike.js";
 import { confidenceLabel, formatCtr, formatPosition } from "./format.js";
 import { LineChart } from "./LineChart.js";
+import { RefreshDialog } from "./RefreshDialog.js";
 import type { ListState } from "./state.js";
 
 type QueryRow = PageDetail["queries"][number];
@@ -42,24 +38,9 @@ function PositionLine({ d }: { d: PageDetail["page"] }) {
   );
 }
 
-const refreshIdeaSchema = z.object({ id: z.string() }).loose();
-
 export function Detail({ id, state }: { id: string; state: ListState }) {
   const lang = useSiteLanguage();
-  const navigate = useNavigate();
-  const toast = useToast();
-  const showError = useApiErrorToast();
-  const propose = useMutation({
-    mutationFn: () =>
-      api.post(`/api/performance/pages/${id}/propose-refresh`, {}, refreshIdeaSchema),
-    onSuccess: () =>
-      toast.show({
-        tone: "success",
-        title: t("published.detail.refresh.done"),
-        action: { label: t("published.detail.refresh.view"), onClick: () => navigate("/ideas") },
-      }),
-    onError: (err) => showError(err, { title: t("published.detail.refresh.failed") }),
-  });
+  const [refreshing, setRefreshing] = useState(false);
   const q = useDetail(id, state.days);
   const all = useAllPages(state.days);
   const row = all.data?.rows.find((r) => r.wp_post_id === id);
@@ -147,13 +128,8 @@ export function Detail({ id, state }: { id: string; state: ListState }) {
           {row?.article_id && (
             <Link to={`/drafts/${row.article_id}`}>{t("published.detail.draft")}</Link>
           )}
-          <Button
-            variant="link"
-            loading={propose.isPending}
-            title={t("published.detail.refreshHelp")}
-            onClick={() => propose.mutate()}
-          >
-            {t("published.detail.refresh")}
+          <Button variant="link" onClick={() => setRefreshing(true)}>
+            {t("refresh.action")}
           </Button>
         </div>
         {p.published_at && (
@@ -162,6 +138,10 @@ export function Detail({ id, state }: { id: string; state: ListState }) {
           </p>
         )}
       </header>
+
+      {refreshing && (
+        <RefreshDialog path={`/api/posts/${id}/refresh`} onClose={() => setRefreshing(false)} />
+      )}
 
       <dl className={s.stats}>
         <div className={s.stat}>

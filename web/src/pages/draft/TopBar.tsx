@@ -1,6 +1,14 @@
 import { beforePushSchema, type BeforePush as OpenPoints } from "@scp/shared/wordpress";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArrowLeft, Download, MoreHorizontal, PanelRight, Send } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  Download,
+  History,
+  MoreHorizontal,
+  PanelRight,
+  Send,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, api } from "../../api/client.js";
@@ -46,6 +54,8 @@ export type TopBarProps = {
   panelOpen: boolean;
   onPanelOpenChange: (open: boolean) => void;
   onShowReview: () => void;
+  historyOpen: boolean;
+  onToggleHistory: () => void;
 };
 
 /** Slim bar above the article: back, save state, export and archive, and the push action. */
@@ -57,6 +67,8 @@ export function TopBar({
   panelOpen,
   onPanelOpenChange,
   onShowReview,
+  historyOpen,
+  onToggleHistory,
 }: TopBarProps) {
   const draft = useDraft();
   const { detail, fields, ensureSaved } = draft;
@@ -89,7 +101,7 @@ export function TopBar({
   else if (notConnected)
     blocker = {
       text: t("draft.push.notConnected"),
-      link: { to: "/settings", label: t("draft.push.openSettings") },
+      link: { to: "/settings/wordpress", label: t("draft.push.openWordpress") },
     };
   else if (autosave.state === "saving" || autosave.state === "dirty")
     blocker = { text: t("draft.push.saving") };
@@ -200,6 +212,12 @@ export function TopBar({
           </MenuItem>
         </MenuContent>
       </Menu>
+      <IconButton
+        label={t("draft.history.open")}
+        icon={<History />}
+        pressed={historyOpen}
+        onClick={onToggleHistory}
+      />
       <IconButton
         label={panelOpen ? t("common.hidePanel") : t("common.showPanel")}
         icon={<PanelRight />}
