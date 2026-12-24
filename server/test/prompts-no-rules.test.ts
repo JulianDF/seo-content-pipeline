@@ -137,19 +137,16 @@ const TASK_PROMPTS = {
   "playbook sources prompt": SOURCES_SYSTEM,
 };
 
-/** How to write or optimise. It belongs in the playbook, the guidelines or the learned notes. */
+/**
+ * How to write or optimise. It belongs in the playbook, the guidelines or the learned notes. How a
+ * role does its own work (what to look up, how to work a change in) is a working method and
+ * belongs in the prompt.
+ */
 const ADVICE = [
   "glad they found",
   "should never notice",
-  "what they leave out",
-  "those pages lack",
-  "from the start",
-  "no seam",
-  "reads as inserted",
   "something weaker",
   "say what can go",
-  "knowledgeable person",
-  "type them into a search engine",
   "useful to readers",
   "more useful",
   "keyword density",
@@ -170,6 +167,13 @@ describe("prompts without rules or guidance", () => {
       expect(ADVICE.filter((phrase) => lower.includes(phrase))).toEqual([]);
     });
   }
+
+  it("tells each role its working methods", () => {
+    expect(specialistSystem).toContain("First look at what ranks");
+    expect(revisionUser).toContain("no seam shows");
+    expect(editorSystem).toContain("assembled to satisfy rules");
+    expect(ideasSystemPrompt("en")).toContain("the way people type them into a search engine");
+  });
 
   it("treats the article as outside text when it plans a rewrite", () => {
     const user = rewritePlanUserPrompt({
@@ -236,11 +240,13 @@ describe("prompts without rules or guidance", () => {
     expect(draftUser).not.toContain("## Sources");
   });
 
-  it("says what web search can show, and only when the call has it", () => {
+  it("gives web search a purpose, and only when the call has it", () => {
     const input = { article, existingPost: null, sitePages: [], exemplars: [] };
     expect(draftUser).toContain("Web search is not available");
     expect(draftUserPrompt(input, 3)).toContain("up to 3 searches");
-    expect(draftUserPrompt(input, 3)).toContain("what ranks for the target search phrase now");
+    expect(draftUserPrompt(input, 3)).toContain(
+      "look at the pages that rank for the target search phrase now",
+    );
   });
 
   it("says what the notes are, and leaves how to use them to the guidelines", () => {
