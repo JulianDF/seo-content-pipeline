@@ -1,5 +1,5 @@
 import type { JobStep } from "@scp/shared";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { jobs } from "../db/schema.js";
 
@@ -45,6 +45,27 @@ export type EnqueueInput = {
   dedupe?: boolean;
 };
 
+type JobTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type JobSubject = { siteId: string; type: string; subjectType: string; subjectId: string };
+
+/**
+ * Holds the lock of one job type and subject until the transaction ends, so no two callers can
+ * both see "no active job" and start one each.
+ */
+async function lockSubject(tx: JobTx, s: JobSubject): Promise<void> {
+  const key = `${s.siteId}|${s.type}|${s.subjectType}|${s.subjectId}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
+const activeOfSubject = (s: JobSubject) =>
+  and(
+    eq(jobs.siteId, s.siteId),
+    eq(jobs.type, s.type),
+    eq(jobs.subjectType, s.subjectType),
+    eq(jobs.subjectId, s.subjectId),
+    inArray(jobs.status, ["queued", "running"]),
+  );
+
 export async function enqueue(db: Db, input: EnqueueInput): Promise<JobRow> {
   const { maxAttempts, timeoutSeconds } = input;
   if (maxAttempts !== undefined && (!Number.isInteger(maxAttempts) || maxAttempts < 1)) {
@@ -59,21 +80,14 @@ export async function enqueue(db: Db, input: EnqueueInput): Promise<JobRow> {
 
   return db.transaction(async (tx) => {
     if (input.dedupe && input.subjectType && input.subjectId) {
-      const key = `${input.siteId}|${input.type}|${input.subjectType}|${input.subjectId}`;
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
-      const [existing] = await tx
-        .select()
-        .from(jobs)
-        .where(
-          and(
-            eq(jobs.siteId, input.siteId),
-            eq(jobs.type, input.type),
-            eq(jobs.subjectType, input.subjectType),
-            eq(jobs.subjectId, input.subjectId),
-            inArray(jobs.status, ["queued", "running"]),
-          ),
-        )
-        .limit(1);
+      const subject = {
+        siteId: input.siteId,
+        type: input.type,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+      };
+      await lockSubject(tx, subject);
+      const [existing] = await tx.select().from(jobs).where(activeOfSubject(subject)).limit(1);
       if (existing) return existing;
     }
     const [row] = await tx
@@ -317,25 +331,70 @@ export async function requestCancel(
   return rows[0] ?? null;
 }
 
-/** Re-queues a failed or cancelled job. Attempts reset, succeeded step results are kept. */
-export async function retry(db: Db, jobId: string, now?: Date): Promise<JobRow | null> {
-  const rows = await db
-    .update(jobs)
-    .set({
-      status: "queued",
-      attempts: 0,
-      cancelRequested: false,
-      error: null,
-      currentStep: null,
-      runAfter: now ?? sql`clock_timestamp()`,
-      finishedAt: null,
-      lockedBy: null,
-      lockedAt: null,
-      heartbeatAt: null,
-    })
-    .where(and(eq(jobs.id, jobId), inArray(jobs.status, ["failed", "cancelled"])))
-    .returning();
-  return rows[0] ?? null;
+export type RetryResult =
+  | { ok: true; job: JobRow }
+  | { ok: false; reason: "not_retryable" | "already_running" | "too_many_active" };
+
+/**
+ * Re-queues a failed or cancelled job. Attempts reset, succeeded step results are kept. Refused
+ * while another job of the same type and subject is queued or running, under the same lock as
+ * `enqueue` with `dedupe`. No job type runs in parallel for one subject on purpose.
+ *
+ * `maxActive` is for a type without a subject whose start route limits the number of queued and
+ * running jobs of the site.
+ */
+export async function retry(
+  db: Db,
+  jobId: string,
+  opts: { maxActive?: number; now?: Date } = {},
+): Promise<RetryResult> {
+  return db.transaction(async (tx): Promise<RetryResult> => {
+    const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
+    if (!job) return { ok: false, reason: "not_retryable" };
+    const { siteId, type, subjectType, subjectId } = job;
+    if (subjectType && subjectId) {
+      const subject = { siteId, type, subjectType, subjectId };
+      await lockSubject(tx, subject);
+      const [other] = await tx
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(activeOfSubject(subject), ne(jobs.id, jobId)))
+        .limit(1);
+      if (other) return { ok: false, reason: "already_running" };
+    }
+    if (opts.maxActive !== undefined) {
+      await lockSubject(tx, { siteId, type, subjectType: "", subjectId: "" });
+      const [active] = await tx
+        .select({ n: count() })
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.siteId, siteId),
+            eq(jobs.type, type),
+            inArray(jobs.status, ["queued", "running"]),
+            ne(jobs.id, jobId),
+          ),
+        );
+      if ((active?.n ?? 0) >= opts.maxActive) return { ok: false, reason: "too_many_active" };
+    }
+    const [row] = await tx
+      .update(jobs)
+      .set({
+        status: "queued",
+        attempts: 0,
+        cancelRequested: false,
+        error: null,
+        currentStep: null,
+        runAfter: opts.now ?? sql`clock_timestamp()`,
+        finishedAt: null,
+        lockedBy: null,
+        lockedAt: null,
+        heartbeatAt: null,
+      })
+      .where(and(eq(jobs.id, jobId), inArray(jobs.status, ["failed", "cancelled"])))
+      .returning();
+    return row ? { ok: true, job: row } : { ok: false, reason: "not_retryable" };
+  });
 }
 
 export type SweptJob = { id: string; status: "queued" | "failed" | "cancelled" };

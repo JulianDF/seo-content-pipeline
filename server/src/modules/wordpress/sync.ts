@@ -9,6 +9,7 @@ import { recordEvent } from "../../lib/events.js";
 import {
   countWords,
   htmlToText,
+  isReadableHtml,
   resolveRelativeUrls,
   sanitizeArticleHtml,
 } from "../../lib/html.js";
@@ -153,6 +154,12 @@ export async function runSync(
         if (!p.link) {
           // Posts without a usable address cannot be linked to, so they are not stored.
           skippedNoUrl += 1;
+          continue;
+        }
+        if (!isReadableHtml(p.content)) {
+          warnings.push(
+            `Post ${p.id} (${p.link}) was skipped because it is too large or too deeply nested to read.`,
+          );
           continue;
         }
         const row = await upsertPost(db, siteId, { ...p, link: p.link }, catMap, tagMap);

@@ -39,6 +39,7 @@ import {
   imageRoleStatus,
   imageUnavailableMessage,
   ingestImageDetailed,
+  MAX_ACTIVE_GENERATIONS,
   PushRunningError,
   rejectProposal,
   SlotError,
@@ -69,9 +70,6 @@ function jobTarget(payload: unknown) {
     ...(p.data.sectionKey ? { section_key: p.data.sectionKey } : {}),
   });
 }
-
-/** Most `images.generate` jobs that may be queued or running for the site at once. */
-const MAX_ACTIVE_GENERATIONS = 3;
 
 const STATUS: Record<string, number> = {
   empty: 400,

@@ -152,6 +152,22 @@ const mod: AppModule = {
           .send({ error: "invalid_request", message: "Send both username and password." });
       }
       const siteId = await ctx.getSiteId();
+      if (secret === undefined) {
+        // The stored login is only reused for the same server and encryption, or the old password
+        // would be sent to a different host.
+        const stored = await describeConnection({ db }, siteId, "smtp");
+        const sameTarget =
+          String(stored?.config.host).toLowerCase() === b.host.toLowerCase() &&
+          stored?.config.port === b.port &&
+          stored.config.secure === b.secure;
+        if (stored?.hasSecret && !sameTarget) {
+          return reply.code(400).send({
+            error: "password_required",
+            message:
+              "The server, port or encryption changed, so enter the username and password again, or remove the login. The saved login is not sent to a different server.",
+          });
+        }
+      }
       await setConnection(ctx, siteId, "smtp", {
         config: {
           host: b.host,

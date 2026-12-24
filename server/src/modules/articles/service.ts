@@ -1,4 +1,4 @@
-import type { VersionSource } from "@scp/shared";
+import type { ArticleStatus, VersionSource } from "@scp/shared";
 import {
   type AppliedEdit,
   BLOCKING_KINDS,
@@ -35,6 +35,9 @@ type Exec = Db | Tx;
 
 export const WRITE_JOB = "article.write";
 export const REWRITE_JOB = "article.rewrite";
+
+/** Statuses in which the text of an article may change. */
+export const EDITABLE: readonly ArticleStatus[] = ["review", "failed"];
 /** Every place that enqueues `article.write` uses this timeout, not the queue default. */
 export const WRITE_TIMEOUT_SECONDS = 1800;
 

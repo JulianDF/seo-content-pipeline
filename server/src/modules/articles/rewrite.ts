@@ -20,7 +20,7 @@ import {
   rewriteSystemPrompt,
   rewriteUserPrompt,
 } from "./prompts.js";
-import { getArticle, getVersion, REWRITE_JOB, wordCountOf } from "./service.js";
+import { EDITABLE, getArticle, getVersion, REWRITE_JOB, wordCountOf } from "./service.js";
 import { briefOf, cleanModelHtml, draftTokenCap, isFinalFailure } from "./writer.js";
 
 export { REWRITE_JOB };
@@ -76,6 +76,10 @@ export async function runRewrite(
   const { siteId, payload } = job;
   const article = await getArticle(ctx.db, siteId, payload.articleId);
   if (!article) throw new PermanentJobError("The article no longer exists.", "article_not_found");
+  // A retry can come long after the request, when the article was pushed or archived.
+  if (!EDITABLE.includes(article.status)) {
+    throw new PermanentJobError("The article can no longer be edited.", "not_editable");
+  }
   const base = await getVersion(ctx.db, siteId, article.id, payload.baseVersionId);
   if (!base) throw new PermanentJobError("The version to rewrite is missing.", "version_missing");
   const sections = splitSections(base.html);

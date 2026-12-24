@@ -39,8 +39,8 @@ const page = (o: { head?: string; body?: string; robotsTag?: string } = {}) => (
 });
 const OG = '<meta property="og:image" content="https://site.example/a.jpg">';
 const statuses = (p: ReturnType<typeof page>) =>
-  Object.fromEntries(checkPage(p).map((i) => [i.key, i.status]));
-const markup = (p: ReturnType<typeof page>) => checkPage(p).find((i) => i.key === "markup");
+  Object.fromEntries((checkPage(p) ?? []).map((i) => [i.key, i.status]));
+const markup = (p: ReturnType<typeof page>) => checkPage(p)?.find((i) => i.key === "markup");
 
 describe("site check of a page", () => {
   it("finds everything on a good page", () => {

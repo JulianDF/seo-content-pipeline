@@ -2,7 +2,7 @@ import type { BeforePush } from "@scp/shared/wordpress";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WordPressMock } from "../src/connectors/wordpress/mock-server.js";
-import { articles, articleVersions, images, suggestions, wpPosts } from "../src/db/schema.js";
+import { articles, articleVersions, images, jobs, suggestions, wpPosts } from "../src/db/schema.js";
 import { deleteConnection, setConnection } from "../src/lib/connections.js";
 import {
   countWords,
@@ -238,6 +238,26 @@ describe("a refresh of a published post", () => {
       .where(eq(suggestions.articleId, article.id));
     expect(row?.proposedHtml).toContain("New text.");
     expect([...imageSources(row?.proposedHtml ?? "")]).toEqual([PHOTO]);
+  });
+
+  it("does not pay for a rewrite of an article that was pushed since", async () => {
+    const { article, version } = await reviewArticle(t, "<h2>Bins</h2><p>Old text.</p>", {
+      status: "pushed",
+    });
+    const before = s.calls.rewrite.length;
+    const job = await t.ctx.enqueue({
+      siteId: t.siteId,
+      type: REWRITE_JOB,
+      payload: {
+        articleId: article.id,
+        baseVersionId: version.id,
+        targets: [{ sectionKey: "bins", instruction: "Shorter" }],
+      },
+    });
+    await t.runJobs();
+    const [done] = await t.db.select().from(jobs).where(eq(jobs.id, job.id));
+    expect(done).toMatchObject({ status: "failed", error: { code: "not_editable" } });
+    expect(s.calls.rewrite.length).toBe(before);
   });
 
   async function refreshOf(liveContent: string, html: string, modified = "2020-01-01T00:00:00") {

@@ -1,8 +1,13 @@
 import type { BeforePush } from "@scp/shared/wordpress";
-import * as cheerio from "cheerio";
 import { and, eq, inArray } from "drizzle-orm";
 import { images, wpPosts } from "../../db/schema.js";
-import { extractImages, extractLinks, resolveRelativeUrls } from "../../lib/html.js";
+import {
+  extractImages,
+  extractLinks,
+  isReadableHtml,
+  resolveRelativeUrls,
+} from "../../lib/html.js";
+import { isElement, parseSanitized, walk } from "../../lib/html-parse.js";
 import { normalizeUrl } from "../articles/links.js";
 import { type ArticleRow, getCurrentVersionRow } from "../articles/service.js";
 import { type Ctx, getArticleImages } from "../images/service.js";
@@ -11,7 +16,7 @@ import { getWordPressClient } from "./service.js";
 
 /** A person waits for this answer, so WordPress gets one short try. */
 const LIVE_POST_TIMEOUT_MS = 5000;
-const EMBEDS = "iframe,video,audio,object,embed,form";
+const EMBEDS = new Set(["iframe", "video", "audio", "object", "embed", "form"]);
 /** The end of the names this app gives the files it uploads (see `ensureUploaded` in push.ts). */
 const UPLOADED_NAME = /-([a-f0-9]{12})(?:-\d+)?$/;
 
@@ -31,8 +36,13 @@ function imageName(src: string): string {
 
 /** Embeds, counting one inside another (an embed in an object) once. */
 function embedCount(html: string): number {
-  const $ = cheerio.load(html, null, false);
-  return $(EMBEDS).filter((_, el) => $(el).parents(EMBEDS).length === 0).length;
+  let count = 0;
+  walk(parseSanitized(html), (n) => {
+    if (!isElement(n) || !EMBEDS.has(n.name)) return undefined;
+    count += 1;
+    return false;
+  });
+  return count;
 }
 
 /** The addresses a text links to, comparable, without links to the post itself. */
@@ -75,7 +85,7 @@ async function compareWithLive(
     );
     return null;
   }
-  if (!live) return null;
+  if (!live || !isReadableHtml(live.content)) return null;
   const liveHtml = resolveRelativeUrls(live.content, post.url);
 
   // An image of this app's library is in WordPress under the name of its upload or its original.

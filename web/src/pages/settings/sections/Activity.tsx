@@ -1,9 +1,10 @@
-import { JOB_STATUSES, type JobStatus } from "@scp/shared";
+import { canControlJob, JOB_STATUSES, type JobStatus } from "@scp/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../../api/client.js";
 import { type JobView, jobErrorMessage, useJobActions } from "../../../api/jobs.js";
 import { qk } from "../../../api/keys.js";
+import { useCurrentUser } from "../../../auth/auth.js";
 import {
   formatDateTime,
   formatDuration,
@@ -69,9 +70,11 @@ function typeLabel(type: string): string {
 function RowActions({ job }: { job: JobView }) {
   const { retry, cancel } = useJobActions(job.id);
   const { run } = useAction();
+  const { role } = useCurrentUser();
   const canRetry = job.status === "failed" || job.status === "cancelled";
   const canCancel = job.status === "queued" || job.status === "running";
   const name = typeLabel(job.type);
+  if (!canControlJob(role, job.type)) return null;
   return (
     <span className={s.actions}>
       {canRetry && (

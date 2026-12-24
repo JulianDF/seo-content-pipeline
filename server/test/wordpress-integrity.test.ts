@@ -524,6 +524,19 @@ describe("sync of large and changing sites", () => {
     });
   });
 
+  it("skips one post that is nested too deeply to read, and stores the others", async () => {
+    const posts = seedPosts(siteA, ["One", "Two", "Three"]);
+    await sync();
+    const hostile = posts[1];
+    if (!hostile) throw new Error("no post");
+    hostile.content = "<div>".repeat(200_000);
+    const job = await sync();
+    expect(job.status).toBe("succeeded");
+    expect(job.result).toMatchObject({ upserted: 2, removed: 0 });
+    expect(JSON.stringify(job.result)).toContain(`Post ${hostile.id} `);
+    expect(await storedPost(hostile.id)).toMatchObject({ contentText: "Two" });
+  });
+
   it("does not lose a post when another one is edited between two pages", async () => {
     const posts = seedPosts(
       siteA,

@@ -10,6 +10,7 @@ import {
   type FetchOptions,
   fetchPublicUrl,
 } from "../../lib/fetch.js";
+import { type HtmlElement, parsePage, walk } from "../../lib/html-parse.js";
 import { getSetting, setSetting } from "../../settings/store.js";
 import { listSyncedPosts } from "./service.js";
 
@@ -32,6 +33,9 @@ const isNode = (v: unknown): v is Node => typeof v === "object" && v !== null &&
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
 const filled = (v: unknown): boolean =>
   typeof v === "string" ? v.trim() !== "" : Array.isArray(v) ? v.some(filled) : isNode(v);
+
+/** Most authors read of one article, and most names of one author. */
+const MAX_NAMES = 20;
 
 /** Every object in the page's JSON-LD, nested ones and those in @graph included. */
 function jsonLdNodes($: cheerio.CheerioAPI): { nodes: Node[]; unreadable: boolean } {
@@ -59,13 +63,20 @@ const isArticle = (n: Node): boolean =>
 
 function articleMarkup($: cheerio.CheerioAPI): { item: SiteCheckItem; authors: string[] } {
   const { nodes, unreadable } = jsonLdNodes($);
+  const namesById = new Map<unknown, unknown[]>();
+  for (const n of nodes) {
+    const names = namesById.get(n["@id"]) ?? [];
+    if (names.length < MAX_NAMES) names.push(n.name);
+    namesById.set(n["@id"], names);
+  }
   const authorNames = (article: Node): string[] =>
     listOf(article.author)
+      .slice(0, MAX_NAMES)
       .flatMap((a) => {
         if (!isNode(a)) return [a];
         // An author is often only a reference to another node: {"@id": "..."}.
         const id = a["@id"];
-        return [a.name, ...nodes.filter((n) => id && n["@id"] === id).map((n) => n.name)];
+        return [a.name, ...((id ? namesById.get(id) : undefined) ?? [])];
       })
       .filter((x): x is string => typeof x === "string" && x.trim() !== "");
   const missingIn = (article: Node): string[] => [
@@ -98,15 +109,40 @@ const BYLINE =
 
 /** Whether a reader sees who wrote the post: author markup, or the known author's name. */
 function hasByline($: cheerio.CheerioAPI, authors: readonly string[]): boolean {
-  const body = $("body").clone();
-  body.find("script, style, noscript, template, #comments, .comments-area").remove();
-  if (body.find(BYLINE).text().trim() !== "") return true;
-  const text = body.text().replaceAll(/\s+/g, " ");
+  const body = $("body").get(0) as HtmlElement | undefined;
+  if (!body) return false;
+  const skipped = new Set<unknown>(
+    $("script, style, noscript, template, #comments, .comments-area").get(),
+  );
+  const bylines = new Set<unknown>($(BYLINE).get());
+  const parts: string[] = [];
+  let inByline = 0;
+  let found = false;
+  walk(
+    body,
+    (n) => {
+      if (skipped.has(n)) return false;
+      if (bylines.has(n)) inByline += 1;
+      if (n.type === "text") {
+        parts.push(n.data);
+        if (inByline > 0 && n.data.trim() !== "") found = true;
+      }
+      return undefined;
+    },
+    (n) => {
+      if (bylines.has(n)) inByline -= 1;
+    },
+  );
+  if (found) return true;
+  const text = parts.join("").replaceAll(/\s+/g, " ");
   return authors.some((a) => text.includes(a.trim()));
 }
 
-export function checkPage(page: Pick<FetchedPage, "text" | "headers">): SiteCheckItem[] {
-  const $ = cheerio.load(page.text);
+/** Null when the page is over the limits of `lib/html-parse.ts`. */
+export function checkPage(page: Pick<FetchedPage, "text" | "headers">): SiteCheckItem[] | null {
+  const doc = parsePage(page.text);
+  if (!doc) return null;
+  const $ = cheerio.load(doc);
   const item = (key: SiteCheckItem["key"], ok: boolean): SiteCheckItem => ({
     key,
     status: ok ? "ok" : "missing",
@@ -156,17 +192,20 @@ function patternMatches(pattern: string, path: string): boolean {
  */
 export function robotsAllows(robots: string, crawler: string, path: string): boolean {
   const groups = new Map<string, { allow: boolean; pattern: string }[]>();
-  let agents: string[] = [];
+  const name = crawler.toLowerCase();
+  const agents = new Set<string>();
   let inRules = false;
   for (const line of robots.replace(/^\ufeff/, "").split(/\r\n|\r|\n/)) {
     const m = /^\s*([a-z-]+)\s*:\s*([^#]*)/i.exec(line);
     const field = m?.[1]?.toLowerCase();
     const value = m?.[2]?.trim() ?? "";
     if (field === "user-agent") {
-      if (inRules) agents = [];
+      if (inRules) agents.clear();
       inRules = false;
-      agents.push(value.toLowerCase());
-      for (const a of agents) if (!groups.has(a)) groups.set(a, []);
+      const agent = value.toLowerCase();
+      if (agent !== name && agent !== "*") continue;
+      agents.add(agent);
+      if (!groups.has(agent)) groups.set(agent, []);
     } else if (field === "allow" || field === "disallow") {
       inRules = true;
       if (value === "") continue;
@@ -174,7 +213,7 @@ export function robotsAllows(robots: string, crawler: string, path: string): boo
       for (const a of agents) groups.get(a)?.push({ allow: field === "allow", pattern });
     }
   }
-  const rules = groups.get(crawler.toLowerCase()) ?? groups.get("*") ?? [];
+  const rules = groups.get(name) ?? groups.get("*") ?? [];
   const best = rules
     .filter((r) => patternMatches(r.pattern, path))
     .sort((a, b) => b.pattern.length - a.pattern.length || Number(b.allow) - Number(a.allow))[0];
@@ -223,6 +262,7 @@ export async function runSiteCheck(db: Db, siteId: string): Promise<SiteCheck | 
   if (baseUrl === null || !post) return null;
   const page = await load(post.url, ACCEPT_HTML);
   const loaded = typeof page !== "string" && page.status >= 200 && page.status < 300;
+  const items = loaded ? checkPage(page) : null;
   const unread = (["byline", "markup", "og_image", "indexable"] as const).map((key) => ({
     key,
     status: "unknown" as const,
@@ -233,12 +273,14 @@ export async function runSiteCheck(db: Db, siteId: string): Promise<SiteCheck | 
     page_url: post.url,
     checked_at: new Date().toISOString(),
     error: loaded
-      ? null
+      ? items
+        ? null
+        : "The page is too large or too deeply nested to read."
       : typeof page === "string"
         ? page
         : `The page answered with HTTP ${page.status}.`,
     items: [
-      ...(loaded ? checkPage(page) : unread),
+      ...(items ?? unread),
       await checkRobots(typeof page === "string" ? post.url : page.url),
     ],
   };

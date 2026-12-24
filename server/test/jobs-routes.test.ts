@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseConfig } from "../src/config.js";
-import { jobs, sites } from "../src/db/schema.js";
+import { jobs, sites, users } from "../src/db/schema.js";
 import { registerJobRoutes } from "../src/http/routes/jobs.js";
 import { claimNext, enqueue, fail } from "../src/jobs/queue.js";
 import { setupJobsDb } from "./jobs-helpers.js";
@@ -16,6 +16,11 @@ beforeAll(async () => {
   const [other] = await t.db.insert(sites).values({ name: "Other" }).returning();
   if (!other) throw new Error("site insert failed");
   otherSiteId = other.id;
+  const [admin] = await t.db
+    .insert(users)
+    .values({ username: "jobs-admin", passwordHash: "x", role: "admin" })
+    .returning();
+  if (!admin) throw new Error("user insert failed");
   app = Fastify();
   registerJobRoutes(app, {
     db: t.db,
@@ -25,8 +30,9 @@ beforeAll(async () => {
       ADMIN_PASSWORD: "a-long-enough-password",
     }),
     guards: {
-      requireUser: async (_req, reply) => {
+      requireUser: async (req, reply) => {
         if (!authed) return reply.code(401).send({ error: "unauthorized" });
+        req.user = { id: admin.id, username: admin.username, role: "admin" };
       },
       requireAdmin: async () => undefined,
     },

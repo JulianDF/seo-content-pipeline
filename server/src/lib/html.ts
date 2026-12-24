@@ -1,5 +1,16 @@
 import * as cheerio from "cheerio";
 import sanitizeHtml from "sanitize-html";
+import {
+  elementsNamed,
+  type HtmlElement,
+  isElement,
+  parseFragment,
+  parseSanitized,
+  replaceNodes,
+  textOf,
+  toHtml,
+  walk,
+} from "./html-parse.js";
 
 /**
  * HTML helpers for article bodies. `sanitizeArticleHtml` is mandatory before any model or
@@ -83,6 +94,9 @@ export function sanitizeArticleHtml(html: string): string {
     allowedSchemesByTag: { img: ["http", "https"] },
     allowProtocolRelative: false,
     disallowedTagsMode: "discard",
+    // Deeper tags are dropped and their text stays. No article is nested like this, and the code
+    // that reads the result would run out of stack.
+    nestingLimit: 200,
     nonTextTags: NON_TEXT_TAGS,
     transformTags: {
       h1: "h2",
@@ -95,41 +109,42 @@ export function sanitizeArticleHtml(html: string): string {
   });
 
   // Second pass: relative URLs survive the first pass, and the rules differ per element.
-  const $ = cheerio.load(cleaned, null, false);
-  $("a").each((_, el) => {
-    const href = $(el).attr("href");
-    if (href === undefined || !isSafeLinkHref(href)) $(el).replaceWith($(el).contents());
-  });
-  $("img").each((_, el) => {
-    const src = $(el).attr("src");
-    if (src === undefined || !isSafeImageSrc(src)) $(el).remove();
-    for (const name of ["width", "height"] as const) {
-      const v = $(el).attr(name);
-      if (v !== undefined && !/^\d{1,5}$/.test(v)) $(el).removeAttr(name);
+  const root = parseSanitized(cleaned);
+  replaceNodes(root, (n) => {
+    if (!isElement(n)) return "keep";
+    if (n.name === "a") {
+      const { href } = n.attribs;
+      return href === undefined || !isSafeLinkHref(href) ? "unwrap" : "keep";
     }
+    if (n.name !== "img") return "keep";
+    const { src } = n.attribs;
+    if (src === undefined || !isSafeImageSrc(src)) return "remove";
+    for (const name of ["width", "height"] as const) {
+      const v = n.attribs[name];
+      if (v !== undefined && !/^\d{1,5}$/.test(v)) delete n.attribs[name];
+    }
+    return "keep";
   });
-  return $.html();
+  return toHtml(root);
 }
 
 /**
  * HTML with relative link and image addresses resolved against the page they were on. Run it
  * before `sanitizeArticleHtml`, which removes relative ones. Anchors on the same page (`#x`) are
- * left as they are, so the sanitizer drops them: heading ids are not kept.
+ * left as they are, so the sanitizer drops them: heading ids are not kept. HTML over the limits
+ * of `lib/html-parse.ts` gives "".
  */
 export function resolveRelativeUrls(html: string, pageUrl: string): string {
-  const $ = cheerio.load(html, null, false);
-  for (const [selector, name] of [
-    ["a[href]", "href"],
-    ["img[src]", "src"],
-  ] as const) {
-    $(selector).each((_, el) => {
-      const value = ($(el).attr(name) ?? "").trim();
-      const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(compactUrl(value));
-      if (value === "" || value.startsWith("#") || hasScheme) return;
-      if (URL.canParse(value, pageUrl)) $(el).attr(name, new URL(value, pageUrl).href);
-    });
+  const root = parseFragment(html);
+  if (!root) return "";
+  for (const el of elementsNamed(root, ["a", "img"])) {
+    const name = el.name === "a" ? "href" : "src";
+    const value = (el.attribs[name] ?? "").trim();
+    const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(compactUrl(value));
+    if (value === "" || value.startsWith("#") || hasScheme) continue;
+    if (URL.canParse(value, pageUrl)) el.attribs[name] = new URL(value, pageUrl).href;
   }
-  return $.html();
+  return toHtml(root);
 }
 
 /** The `src` of every image in the HTML. */
@@ -157,8 +172,12 @@ export function keepKnownImages(html: string, known: ReadonlySet<string>): strin
   return $.html();
 }
 
-const BLOCK_SELECTOR =
-  "p,h1,h2,h3,h4,h5,h6,li,tr,blockquote,pre,figure,figcaption,table,ul,ol,div,section,article,hr,caption";
+const BLOCK_TAGS = new Set(
+  "p,h1,h2,h3,h4,h5,h6,li,tr,blockquote,pre,figure,figcaption,table,ul,ol,div,section,article,hr,caption".split(
+    ",",
+  ),
+);
+const TEXTLESS_TAGS = new Set(["script", "style", "noscript", "template", "head"]);
 
 /**
  * Stored HTML as a model should read it: without the rel="noopener" the sanitizer adds to every
@@ -169,19 +188,40 @@ export function withoutAppRel(html: string): string {
   return html.replaceAll(' rel="noopener"', "");
 }
 
-/** Plain text of an HTML fragment. Block elements become paragraph breaks. */
+/**
+ * Whether outside HTML is within the limits of `lib/html-parse.ts`. The functions here give an
+ * empty result for HTML that is not.
+ */
+export function isReadableHtml(html: string): boolean {
+  return parseFragment(html) !== null;
+}
+
+/**
+ * Plain text of an HTML fragment. Block elements become paragraph breaks. HTML over the limits of
+ * `lib/html-parse.ts` gives "".
+ */
 export function htmlToText(html: string): string {
-  const $ = cheerio.load(html, null, false);
-  $("script,style,noscript,template,head").remove();
-  $("br").replaceWith("\n");
-  $("td,th").each((_, el) => {
-    $(el).append(" ");
-  });
-  $(BLOCK_SELECTOR).each((_, el) => {
-    $(el).append("\n\n");
-  });
-  return $.root()
-    .text()
+  const root = parseFragment(html);
+  if (!root) return "";
+  const parts: string[] = [];
+  walk(
+    root,
+    (n) => {
+      if (n.type === "text") parts.push(n.data);
+      else if (isElement(n)) {
+        if (TEXTLESS_TAGS.has(n.name)) return false;
+        if (n.name === "br") parts.push("\n");
+      }
+      return undefined;
+    },
+    (n) => {
+      if (!isElement(n)) return;
+      if (n.name === "td" || n.name === "th") parts.push(" ");
+      else if (BLOCK_TAGS.has(n.name)) parts.push("\n\n");
+    },
+  );
+  return parts
+    .join("")
     .replaceAll(/[ \t\f\v\u00a0]+/g, " ")
     .replaceAll(/ ?\n ?/g, "\n")
     .replaceAll(/\n{3,}/g, "\n\n")
@@ -190,7 +230,8 @@ export function htmlToText(html: string): string {
 
 const segmenters = new Map<string, Intl.Segmenter>();
 
-function segmenterFor(locale: string | undefined): Intl.Segmenter {
+/** One word segmenter per language: making one is slow. Throws on an invalid language tag. */
+export function segmenterFor(locale: string | undefined): Intl.Segmenter {
   const key = locale ?? "";
   let seg = segmenters.get(key);
   if (!seg) {
@@ -210,29 +251,26 @@ export function countWords(text: string, locale?: string): number {
   return n;
 }
 
+/** An element's text on one line. */
+const lineOf = (el: HtmlElement) => textOf(el).replaceAll(/\s+/g, " ").trim();
+
 export type Heading = { level: number; text: string };
 
 export function extractHeadings(html: string): Heading[] {
-  const $ = cheerio.load(html, null, false);
-  return $("h1,h2,h3,h4,h5,h6")
-    .map((_, el) => ({
-      level: Number(el.tagName.slice(1)),
-      text: $(el).text().replaceAll(/\s+/g, " ").trim(),
-    }))
-    .get();
+  return elementsNamed(parseSanitized(html), ["h1", "h2", "h3", "h4", "h5", "h6"]).map((el) => ({
+    level: Number(el.name.slice(1)),
+    text: lineOf(el),
+  }));
 }
 
 export type ExtractedLink = { href: string; text: string; rel: string | null };
 
 export function extractLinks(html: string): ExtractedLink[] {
-  const $ = cheerio.load(html, null, false);
-  return $("a[href]")
-    .map((_, el) => ({
-      href: $(el).attr("href") ?? "",
-      text: $(el).text().replaceAll(/\s+/g, " ").trim(),
-      rel: $(el).attr("rel") ?? null,
-    }))
-    .get();
+  return elementsNamed(parseSanitized(html), ["a"]).flatMap((el) =>
+    el.attribs.href === undefined
+      ? []
+      : [{ href: el.attribs.href, text: lineOf(el), rel: el.attribs.rel ?? null }],
+  );
 }
 
 export type ExtractedImage = {
@@ -243,16 +281,19 @@ export type ExtractedImage = {
 };
 
 export function extractImages(html: string): ExtractedImage[] {
-  const $ = cheerio.load(html, null, false);
   const num = (v: string | undefined) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : null);
-  return $("img[src]")
-    .map((_, el) => ({
-      src: $(el).attr("src") ?? "",
-      alt: $(el).attr("alt") ?? "",
-      width: num($(el).attr("width")),
-      height: num($(el).attr("height")),
-    }))
-    .get();
+  return elementsNamed(parseSanitized(html), ["img"]).flatMap(({ attribs }) =>
+    attribs.src === undefined
+      ? []
+      : [
+          {
+            src: attribs.src,
+            alt: attribs.alt ?? "",
+            width: num(attribs.width),
+            height: num(attribs.height),
+          },
+        ],
+  );
 }
 
 export type Section = {

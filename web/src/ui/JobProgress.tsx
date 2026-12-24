@@ -1,7 +1,9 @@
+import { canControlJob } from "@scp/shared";
 import { Check, Circle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApiErrorToast } from "../api/errors.js";
 import { isTerminal, type JobView, jobErrorMessage, useJob, useJobActions } from "../api/jobs.js";
+import { useCurrentUser } from "../auth/auth.js";
 import { formatDuration, type MessageKey, t } from "../i18n/t.js";
 import { Banner } from "./Banner.js";
 import { Button } from "./Button.js";
@@ -79,7 +81,7 @@ function useNow(active: boolean): number {
 
 /**
  * Shows a background job as named steps with the current one marked, the elapsed time, the
- * error and Retry / Cancel. Polls the job itself (useJob). Replaces bare spinners for anything
+ * error and Retry / Cancel (only to a user the server lets do that). Polls the job itself (useJob). Replaces bare spinners for anything
  * that takes more than a moment.
  */
 export function JobProgress({
@@ -93,6 +95,7 @@ export function JobProgress({
   const query = useJob(jobId);
   const { retry, cancel } = useJobActions(jobId);
   const showError = useApiErrorToast();
+  const { role } = useCurrentUser();
   const job = query.data;
   const terminal = isTerminal(job);
 
@@ -134,12 +137,18 @@ export function JobProgress({
       {...(className ? { className } : {})}
       retrying={retry.isPending}
       cancelling={cancel.isPending}
-      onRetry={() =>
-        retry.mutate(undefined, { onError: (err) => showError(err, { title: t("job.retry") }) })
-      }
-      onCancel={() =>
-        cancel.mutate(undefined, { onError: (err) => showError(err, { title: t("job.cancel") }) })
-      }
+      {...(canControlJob(role, job.type)
+        ? {
+            onRetry: () =>
+              retry.mutate(undefined, {
+                onError: (err) => showError(err, { title: t("job.retry") }),
+              }),
+            onCancel: () =>
+              cancel.mutate(undefined, {
+                onError: (err) => showError(err, { title: t("job.cancel") }),
+              }),
+          }
+        : {})}
     />
   );
 }
