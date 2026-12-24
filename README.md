@@ -19,28 +19,17 @@ flowchart TD
   A[Audience reports and WordPress posts] --> B[Ideas with evidence]
   B --> C[Person picks an idea and adjusts the brief]
   C --> D[Writer model drafts]
-  D --> E[SEO specialist model reviews the draft]
-  E --> F[Writer revises once, if asked]
-  F --> G[Editor model checks risky claims and edits]
+  D --> E[SEO specialist model reviews, writer revises once if asked]
+  E --> G[Editor model checks risky claims and edits]
   G --> H[Person edits and approves]
   H --> I[WordPress draft]
-  I -->|after a person publishes it| J[Search Console results]
-  J -->|refresh ideas| B
-  J --> L[Proposed changes]
-  H --> K[Edits and comments]
-  K --> L
-  W[Watched SEO sources] --> L
-  L --> M{Person accepts}
-  M --> P[SEO playbook]
-  M --> S[Style guide]
-  P -.-> B
-  P -.-> E
-  P -.-> G
-  S -.-> D
-  S -.-> G
+  H --> K[Edits, comments, search results and watched SEO sources]
+  K --> M{Person accepts proposed changes}
+  M --> P[SEO playbook and style guide]
+  P -.->|guide the next articles| B
 ```
 
-The writer also gets the site's editorial guidelines. The SEO playbook is a set of researched SEO rules; the writer does not see it and acts on the SEO specialist's requests.
+Search results arrive from Search Console after a person publishes the draft; they also produce refresh ideas. The writer works from the brief, the site's editorial guidelines and the style guide. The SEO playbook is a set of researched SEO rules; the writer does not see it and acts on the SEO specialist's requests.
 
 ### Design decisions
 
