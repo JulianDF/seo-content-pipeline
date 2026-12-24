@@ -19,9 +19,9 @@ import {
   TARGET_WORDS_MAX,
   type WriterSource,
 } from "@scp/shared/articles";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { articles, articleVersions, jobs, users } from "../../db/schema.js";
+import { articles, articleVersions, events, jobs, users } from "../../db/schema.js";
 import { countWords, htmlToText } from "../../lib/html.js";
 import { notify as raiseNotification } from "../notifications/service.js";
 import { articleWordCount, sourcesHeadingOf } from "./sources-list.js";
@@ -458,12 +458,71 @@ export async function notify(
   });
 }
 
-/** Marks an article failed with a reason the editor can read. Keeps everything already stored. */
+/** `articles.attributes` key: the article's revision when the writer last stopped. */
+const WRITER_REVISION = "writer_revision";
+
+/** Sets some keys of `articles.attributes` in SQL, so keys others set meanwhile are kept. */
+export function mergeAttributes(values: Record<string, unknown>) {
+  return sql`${articles.attributes} || ${JSON.stringify(values)}::jsonb`;
+}
+
+/**
+ * True when a person changed the text or the details since the writer last ran. While the writer
+ * runs nobody else can, so any later revision is a person's. Articles without the stored
+ * revision (they failed before it existed) are judged by the audit log.
+ */
+export async function hasPersonEdits(db: Exec, article: ArticleRow): Promise<boolean> {
+  const seen = article.attributes?.[WRITER_REVISION];
+  if (typeof seen === "number") return article.revision !== seen;
+  const [last] = await db
+    .select({ since: sql<string>`coalesce(${jobs.startedAt}, ${jobs.createdAt})::text` })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.siteId, article.siteId),
+        eq(jobs.type, WRITE_JOB),
+        eq(jobs.subjectType, "article"),
+        eq(jobs.subjectId, article.id),
+      ),
+    )
+    .orderBy(desc(jobs.createdAt))
+    .limit(1);
+  const [edit] = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(
+        eq(events.siteId, article.siteId),
+        eq(events.subjectType, "article"),
+        eq(events.subjectId, article.id),
+        isNotNull(events.actorUserId),
+        inArray(events.type, [
+          "article.edited",
+          "article.details_changed",
+          "version.restored",
+          "suggestion.accepted",
+        ]),
+        // A merged save keeps the event of the first save and notes when the last one was.
+        last
+          ? sql`coalesce((${events.data}->>'last_edited_at')::timestamptz, ${events.createdAt}) > ${last.since}::timestamptz`
+          : undefined,
+      ),
+    )
+    .limit(1);
+  return edit !== undefined;
+}
+
+/**
+ * Marks an article failed with a reason the editor can read. Keeps everything already stored.
+ * `ran` is false when the writer never started: then a person's earlier edits still count as made
+ * since the writer last ran.
+ */
 export async function markArticleFailed(
   db: Exec,
   siteId: string,
   articleId: string,
   reason: string,
+  ran = true,
 ): Promise<void> {
   const article = await getArticle(db, siteId, articleId);
   if (!article) return;
@@ -473,7 +532,16 @@ export async function markArticleFailed(
   };
   await db
     .update(articles)
-    .set({ status: "failed", editorialReport: report, updatedAt: new Date() })
+    .set({
+      status: "failed",
+      editorialReport: report,
+      ...(ran
+        ? {
+            attributes: sql`${articles.attributes} || jsonb_build_object(${WRITER_REVISION}::text, ${articles.revision})`,
+          }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(and(eq(articles.id, articleId), eq(articles.siteId, siteId)));
 }
 
@@ -502,7 +570,7 @@ export async function reconcileStuck(
       j.status === "cancelled"
         ? "Writing was cancelled."
         : `Writing failed: ${j.error ?? "the job stopped without a reason."}`;
-    await markArticleFailed(db, siteId, r.id, reason);
+    await markArticleFailed(db, siteId, r.id, reason, j.started_at !== null);
     const again = await getArticle(db, siteId, r.id);
     if (again) fixed.set(r.id, again);
   }

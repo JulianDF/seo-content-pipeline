@@ -5,6 +5,7 @@ import type { Config } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { getJob, type JobRow, listJobs, requestCancel, retry } from "../../jobs/queue.js";
 import { invalidRequest } from "../../lib/validation.js";
+import { getArticle, hasPersonEdits, WRITE_JOB } from "../../modules/articles/service.js";
 
 /** Structural type of a Fastify preHandler that sends a reply (401, 403) to reject. */
 // biome-ignore lint/suspicious/noConfusingVoidType: matches the Fastify hook return type
@@ -95,7 +96,16 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): voi
   app.post("/api/jobs/:id/retry", { preHandler }, async (req, reply) => {
     const p = idParams.safeParse(req.params);
     if (!p.success) return reply.code(400).send(invalidRequest(p));
-    if (!(await findOwned(p.data.id))) return reply.code(404).send({ error: "not_found" });
+    const job = await findOwned(p.data.id);
+    if (!job) return reply.code(404).send({ error: "not_found" });
+    // Writing again replaces what a person changed. Only POST /api/articles/:id/retry can
+    // confirm that, and it keeps the old fields.
+    if (job.type === WRITE_JOB && job.subjectId) {
+      const article = await getArticle(db, job.siteId, job.subjectId);
+      if (article?.status === "failed" && (await hasPersonEdits(db, article))) {
+        return reply.code(409).send({ error: "has_edits" });
+      }
+    }
     const updated = await retry(db, p.data.id);
     if (!updated) return reply.code(409).send({ error: "not_retryable" });
     return toJobView(updated);

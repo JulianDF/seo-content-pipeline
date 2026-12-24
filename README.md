@@ -196,6 +196,7 @@ What code still decides, and what it does not:
 - Measurements are facts computed by code, because models count words, characters and links poorly: words against the target, title, meta title, meta description and excerpt characters, the slug, headings, paragraphs and the longest paragraph, keyword placement, outside and internal links by host, requested links that are present, image count, images without alt text, and links that could not be loaded. They are shown to the AI editor and to the person. Nothing passes or fails because of them.
 - Technical contracts are enforced in code: article HTML is sanitized, cited links are loaded, a link to a page that does not exist is removed (kept when the editor may not change the draft) and other failures are listed, outside text is wrapped as untrusted material, and the monthly spending limit stops model calls.
 - Push refuses only for technical reasons: the article has no content, the version is stale (someone changed it after you looked), or WordPress is not connected. The editor's verdict, open comments and missing alt text are shown to you, but you decide.
+- The article cannot be edited while a push is running, so what you approved is what is sent.
 - Push starts at once when nothing about the article is open. When images lack alt text, or the article refreshes a published post, a short dialog says so first, and you can still push.
 - The Site health page shows the site check: your newest published post is read for an author name, Article markup, a preview image, noindex and a robots.txt that blocks search crawlers. It runs once after the first sync, and an admin can run it again. It needs a site on the public internet. The page also lists the playbook's rules for the person who publishes (byline, markup, dates, images).
 - Whether a rule applies, whether a claim is right and whether the article is good enough are judgments by the writer, the SEO specialist, the editor and the person. They are not coded.
@@ -294,16 +295,17 @@ npm run build
 npm run dev        # server and web together, Vite proxies /api
 ```
 
-Tests need Postgres. Start the dev database, run the tests, then remove it:
+Tests need Postgres. Start the test database, run the tests, then remove it:
 
 ```
-export POSTGRES_PASSWORD=scp
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
-TEST_DATABASE_URL=postgres://scp:scp@127.0.0.1:54329/postgres npm test
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
+docker compose -f docker-compose.test.yml up -d --wait
+TEST_DATABASE_URL=postgres://scp:scp@127.0.0.1:54330/postgres npm test
+docker compose -f docker-compose.test.yml down -v
 ```
 
-To work on the interface with sample data, no model keys and no `.env`, start the dev database and run `scripts/dev-ui.sh [port] [--rtl] [--fresh]`. It prints throwaway logins for that run. See `AGENTS.md`.
+The test database is a separate Compose project. Do not run `down -v` without `-f docker-compose.test.yml`: on the main project it deletes your content and images.
+
+To work on the interface with sample data, no model keys and no `.env`, start the test database and run `scripts/dev-ui.sh [port] [--rtl] [--fresh]`. It prints throwaway logins for that run. See `AGENTS.md`.
 
 The evaluation set compares writer prompts and models on six invented cases. `npm run eval -- --provider fake` runs offline. See `evals/README.md`.
 

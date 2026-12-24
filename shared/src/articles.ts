@@ -525,6 +525,11 @@ export const saveContentBodySchema = z
     /** Accepted for compatibility. Not compared. */
     base_version_id: z.uuid().nullable().optional(),
     html: z.string().max(1_000_000).optional(),
+    /**
+     * Always add a version for changed text, never merge into the person's recent one. Sent when
+     * they keep their text in a conflict, so the text it replaces stays in the version history.
+     */
+    force_new_version: z.boolean().optional(),
     title: z.string().trim().min(TITLE_MIN).max(TITLE_MAX).optional(),
     excerpt: text(1000).optional(),
     meta_title: text(300).optional(),
@@ -533,6 +538,13 @@ export const saveContentBodySchema = z
   })
   .strict();
 export type SaveContentBody = z.infer<typeof saveContentBodySchema>;
+
+/**
+ * POST /api/articles/:id/retry. When a person edited the text or details since the writer last
+ * ran, the answer is 409 `has_edits` unless `replace_edits` is true.
+ */
+export const retryArticleBodySchema = z.object({ replace_edits: z.boolean().optional() }).strict();
+export type RetryArticleBody = z.infer<typeof retryArticleBodySchema>;
 
 const termName = z.string().trim().min(1).max(200);
 

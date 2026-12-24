@@ -2,6 +2,7 @@ import { createContext, type RefObject, useContext } from "react";
 import type { ArticleDetail } from "./api.js";
 import type { ArticleEditorHandle, CaretContext } from "./editor/ArticleEditor.js";
 import type { DraftFields } from "./localCopy.js";
+import type { PushWatch } from "./usePush.js";
 
 /** Where the Images tab should land: an image that needs attention (alt text first). */
 export type ImageFocus = {
@@ -49,7 +50,10 @@ export type DraftContextValue = {
   articleId: string;
   /** The article revision this editor last saved on (newer than detail after a save). */
   revision: () => number;
+  /** The article can be changed now: its status allows it and no push is running. */
   editable: boolean;
+  /** The push to WordPress. While `push.locked`, nothing about the article may change. */
+  push: PushWatch;
   /** True when the text has unsaved changes. */
   dirty: boolean;
   editor: RefObject<ArticleEditorHandle | null>;
@@ -57,8 +61,8 @@ export type DraftContextValue = {
   setFields: (patch: Partial<DraftFields>) => void;
   /** Saves pending changes. Shows a message and resolves false when that failed. */
   ensureSaved: () => Promise<boolean>;
-  /** Reloads the article from the server into a fresh editor, keeping the caret's place. */
-  reload: () => Promise<void>;
+  /** Reloads the article from the server into a fresh editor, keeping the caret's place. False when it could not be loaded. */
+  reload: () => Promise<boolean>;
   caret: () => CaretContext | null;
   /** Section key the caret is in, or null. */
   currentSection: string | null;

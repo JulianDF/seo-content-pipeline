@@ -17,6 +17,8 @@ import { Select } from "../../ui/Select.js";
 import { Skeleton } from "../../ui/Skeleton.js";
 import { TextInput } from "../../ui/TextInput.js";
 import { useToast } from "../../ui/Toast.js";
+import { RetryConfirm } from "../draft/RetryConfirm.js";
+import { hasEdits } from "../draft/useRetry.js";
 import { NewArticleDialog } from "../ideas/NewArticleDialog.js";
 import { DraftRow } from "./DraftRow.js";
 import {
@@ -99,6 +101,7 @@ export default function DraftsPage() {
   const list = useDraftList({ status, q, page });
   const m = useDraftMutations();
   const [creating, setCreating] = useState(false);
+  const [confirmRetry, setConfirmRetry] = useState<Draft | null>(null);
   const [archiving, setArchiving] = useState<Draft | null>(null);
 
   const rows = list.data?.articles ?? [];
@@ -119,11 +122,19 @@ export default function DraftsPage() {
   const pageCount = Math.max(1, Math.ceil((list.data?.total ?? 0) / pageSize));
   const filtered = q !== "" || status !== "active";
 
-  function retry(d: Draft) {
-    m.retry.mutate(d.id, {
-      onSuccess: () => toast.show({ tone: "success", title: t("drafts.retry.done") }),
-      onError: (err) => showError(err, { title: t("drafts.retry.failed"), retry: () => retry(d) }),
-    });
+  async function retry(d: Draft, replaceEdits = false) {
+    try {
+      await m.retry.mutateAsync({ id: d.id, replaceEdits });
+      m.refresh();
+      toast.show({ tone: "success", title: t("drafts.retry.done") });
+    } catch (err) {
+      if (hasEdits(err)) setConfirmRetry(d);
+      else
+        showError(err, {
+          title: t("drafts.retry.failed"),
+          retry: () => void retry(d, replaceEdits),
+        });
+    }
   }
 
   function cancel(d: Draft) {
@@ -151,9 +162,9 @@ export default function DraftsPage() {
         now={now}
         onArchive={() => setArchiving(d)}
         onUnarchive={() => unarchive(d)}
-        onRetry={() => retry(d)}
+        onRetry={() => void retry(d)}
         onCancel={() => cancel(d)}
-        retrying={m.retry.isPending && m.retry.variables === d.id}
+        retrying={m.retry.isPending && m.retry.variables.id === d.id}
       />
     );
   }
@@ -331,6 +342,14 @@ export default function DraftsPage() {
             showError(err, { title: t("drafts.archive.failed") });
             throw err;
           }
+        }}
+      />
+
+      <RetryConfirm
+        open={confirmRetry !== null}
+        onOpenChange={(o) => !o && setConfirmRetry(null)}
+        onConfirm={async () => {
+          if (confirmRetry) await retry(confirmRetry, true);
         }}
       />
 

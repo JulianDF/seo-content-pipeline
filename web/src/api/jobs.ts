@@ -34,6 +34,7 @@ export const jobViewSchema = z.object({
   run_after: z.string(),
 });
 export type JobView = z.infer<typeof jobViewSchema>;
+export const jobListSchema = z.object({ jobs: z.array(jobViewSchema) });
 
 export const TERMINAL_STATUSES = ["succeeded", "failed", "cancelled"] as const;
 export function isTerminal(job: Pick<JobView, "status"> | undefined): boolean {

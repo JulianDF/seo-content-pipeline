@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { z } from "zod";
 import { api } from "../../api/client.js";
 import { qk } from "../../api/keys.js";
+import { useRetryArticle } from "../draft/useRetry.js";
 
 const latestJobSchema = z.object({
   id: z.string(),
@@ -111,13 +112,10 @@ export function useDraftMutations() {
     mutationFn: (id: string) => api.send("POST", `/api/articles/${id}/unarchive`),
     onSuccess: refresh,
   });
-  const retry = useMutation({
-    mutationFn: (id: string) => api.send("POST", `/api/articles/${id}/retry`),
-    onSuccess: refresh,
-  });
+  const retry = useRetryArticle();
   const cancel = useMutation({
     mutationFn: (jobId: string) => api.send("POST", `/api/jobs/${jobId}/cancel`),
     onSuccess: refresh,
   });
-  return { archive, unarchive, retry, cancel };
+  return { archive, unarchive, retry, cancel, refresh };
 }

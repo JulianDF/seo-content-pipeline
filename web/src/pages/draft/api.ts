@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../api/client.js";
 import { qk } from "../../api/keys.js";
+import { savesSettled } from "./pendingSaves.js";
 
 /*
  * Response schemas for the draft page. The server has request schemas in @scp/shared/articles
@@ -490,7 +491,12 @@ export const ideaResponseSchema = z.object({ idea: ideaViewSchema });
 export function useArticle(id: string) {
   return useQuery({
     queryKey: qk.articles.detail(id),
-    queryFn: ({ signal }) => api.get(`/api/articles/${id}`, articleDetailSchema, { signal }),
+    queryFn: async ({ signal }) => {
+      await savesSettled(id);
+      return api.get(`/api/articles/${id}`, articleDetailSchema, { signal });
+    },
+    // A cached copy may be older than the last save: the page waits for this fetch.
+    refetchOnMount: "always",
     // The editor owns the text after load: never refetch on focus behind the editor's back.
     refetchOnWindowFocus: false,
   });

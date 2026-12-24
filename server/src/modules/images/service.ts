@@ -9,6 +9,7 @@ import {
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import sharp, { type Metadata } from "sharp";
 import { z } from "zod";
+import type { Db } from "../../db/client.js";
 import { articleImages, articles, articleVersions, embeddings, images } from "../../db/schema.js";
 import { embeddingsAvailable, nearest, upsertEmbeddings } from "../../lib/embeddings.js";
 import { mediaUrl, readMedia, resolveMediaPath, storeMedia } from "../../lib/media.js";
@@ -20,6 +21,7 @@ import {
   StoredKeyUnreadableError,
 } from "../../llm/errors.js";
 import { resolveRole } from "../../llm/roles.js";
+import { lockForEdit, type Tx } from "../articles/edit-lock.js";
 import { getSiteProfile } from "../site/profile.js";
 import type { AppContext } from "../types.js";
 
@@ -77,6 +79,14 @@ export class ImageGenerationUnavailableError extends Error {
   constructor(detail: string) {
     super(imageUnavailableMessage(detail));
     this.name = "ImageGenerationUnavailableError";
+  }
+}
+
+/** A push of an article that uses the image, or whose images would change, is queued or running. */
+export class PushRunningError extends Error {
+  constructor() {
+    super("The article is being pushed to WordPress. Try again when the push has finished.");
+    this.name = "PushRunningError";
   }
 }
 
@@ -602,6 +612,24 @@ export async function deleteImage(ctx: Ctx, siteId: string, id: string): Promise
   await removeImage(ctx, siteId, row);
 }
 
+/**
+ * Refuses a change to an image's texts while an article that uses it is being pushed: the push
+ * sends them with the file. Holds the row locks of those articles until the transaction ends.
+ */
+export async function assertNotInPush(
+  ctx: Ctx,
+  tx: Tx,
+  siteId: string,
+  row: Pick<ImageRow, "id" | "storagePath">,
+): Promise<void> {
+  const used = await articlesReferencing({ ...ctx, db: tx as unknown as Db }, siteId, row);
+  // Always in the same order, so two of these cannot wait for each other.
+  for (const id of used.map((a) => a.id).sort()) {
+    const lock = await lockForEdit(tx, siteId, id);
+    if (!lock.ok && lock.code === 409) throw new PushRunningError();
+  }
+}
+
 export async function updateImageText(
   ctx: Ctx,
   siteId: string,
@@ -627,11 +655,17 @@ export async function updateImageText(
     next.tags = true;
   }
   if (description !== "") tags = tags.filter((t) => t !== NEEDS_DESCRIPTION_TAG);
-  const [updated] = await ctx.db
-    .update(images)
-    .set({ description, altText, tags, editedFields: editedList(next), updatedAt: new Date() })
-    .where(and(eq(images.siteId, siteId), eq(images.id, id)))
-    .returning();
+  const updated = await ctx.db.transaction(async (tx) => {
+    if (description !== row.description || altText !== row.altText) {
+      await assertNotInPush(ctx, tx, siteId, row);
+    }
+    const [saved] = await tx
+      .update(images)
+      .set({ description, altText, tags, editedFields: editedList(next), updatedAt: new Date() })
+      .where(and(eq(images.siteId, siteId), eq(images.id, id)))
+      .returning();
+    return saved;
+  });
   if (!updated) throw new ImageError("not_found");
   let embedded: boolean | "failed" = false;
   if (updated.status === "ready" && (patch.description !== undefined || patch.tags !== undefined)) {
@@ -811,6 +845,10 @@ export async function setArticleImages(
     if (notReady.length > 0) throw new SlotError("image_not_ready", notReady);
   }
   await ctx.db.transaction(async (tx) => {
+    const lock = await lockForEdit(tx, siteId, articleId);
+    if (!lock.ok) {
+      throw lock.code === 404 ? new SlotError("article_not_found") : new PushRunningError();
+    }
     await tx
       .delete(articleImages)
       .where(and(eq(articleImages.siteId, siteId), eq(articleImages.articleId, articleId)));

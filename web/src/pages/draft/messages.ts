@@ -67,11 +67,17 @@ export const draftMessages = {
   "draft.toolbar.undo": "Undo",
   "draft.toolbar.redo": "Redo",
 
+  "draft.reloadFailed": "Could not load the latest version of this article",
+
   "draft.local.title": "Unsaved changes were found on this device",
   "draft.local.body":
-    "Edits from {time} never reached the server. Restore them into the editor, or discard them.",
+    "Changes from {time} never reached the server. Restore them into the editor, or discard them.",
   "draft.local.bodyOlder":
-    "Edits from {time} never reached the server, and the article has changed since. Check what differs before you restore them.",
+    "Changes from {time} never reached the server, and the article has changed since. Check what differs before you restore them.",
+  "draft.local.bodyReadOnly":
+    "Changes from {time} never reached the server, and this article can no longer be edited here. You can still read and copy them.",
+  "draft.local.fields": "What differs: {fields}.",
+  "draft.local.see": "See the changes",
   "draft.local.restore": "Restore my changes",
   "draft.local.discard": "Discard",
   "draft.local.diffTitle": "Your unsaved changes",
@@ -80,13 +86,13 @@ export const draftMessages = {
 
   "draft.conflict.title": "This article was changed somewhere else",
   "draft.conflict.body":
-    "Someone else saved it, or a suggestion was accepted, after you started editing. Your text is kept here and has not been saved. Keep mine saves your text over theirs. Take theirs loads their text and drops your unsaved edits.",
+    "You and someone else changed the same part. Keep mine saves your changes; if you both edited the text, theirs stays in the version history. Take theirs drops your unsaved changes.",
   "draft.conflict.seeChanges": "See what changed",
   "draft.conflict.keepMine": "Keep mine",
   "draft.conflict.takeTheirs": "Take theirs",
   "draft.conflict.notSaved": "Not saved: the article was changed somewhere else.",
   "draft.conflict.resolveFirst": "Choose Keep mine or Take theirs first.",
-  "draft.conflict.diffTitle": "Your text compared with theirs",
+  "draft.conflict.diffTitle": "Your version compared with theirs",
   "draft.conflict.diffBody":
     "Removed text is only in your copy. Added text is only in the saved copy.",
 
@@ -105,6 +111,10 @@ export const draftMessages = {
   "draft.failed.noText": "No text was written. Try again; finished steps are not repeated.",
   "draft.failed.retry": "Try again",
   "draft.failed.retryFailed": "Could not restart writing",
+  "draft.retry.confirmTitle": "Write this article again?",
+  "draft.retry.confirmBody":
+    "Someone edited this article after the AI stopped. Trying again replaces those edits. The edited text stays in the version history; the details, such as the SEO title and slug, may be overwritten.",
+  "draft.retry.confirm": "Replace the edits",
 
   "draft.pushed.title": "Pushed to WordPress as a draft",
   "draft.pushed.body": "It is a draft post on your site. Publish it from WordPress.",
@@ -557,6 +567,15 @@ export const draftMessages = {
   "draft.push.action": "Push to WordPress as draft",
   "draft.push.confirm": "Push to WordPress",
   "draft.push.running": "Pushing",
+  "draft.push.lockedTitle": "Pushing to WordPress",
+  "draft.push.lockedBody":
+    "The article is read-only until the push ends, so WordPress gets exactly this version.",
+  "draft.push.lockedUnsaved":
+    "Your last changes are not in this push. They are kept on this device and saved when the article can be edited again.",
+  "draft.push.lockedNote": "Not available while the article is pushed to WordPress.",
+  "draft.push.seeProgress": "See progress",
+  "draft.push.didNotFinish": "The push to WordPress did not finish",
+  "draft.push.noReason": "The job stopped without a reason.",
   "draft.push.failed": "Could not start the push",
   "draft.push.notConnected": "WordPress is not connected.",
   "draft.push.openWordpress": "Open WordPress settings",

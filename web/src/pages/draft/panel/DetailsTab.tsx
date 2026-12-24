@@ -137,7 +137,13 @@ export function DetailsTab() {
           {t("draft.details.brief")}
         </h3>
         <p className={s.muted}>
-          {editable ? t("draft.details.savedNote") : t("draft.details.lockedNote")}
+          {t(
+            editable
+              ? "draft.details.savedNote"
+              : draft.push.locked
+                ? "draft.push.lockedNote"
+                : "draft.details.lockedNote",
+          )}
         </p>
         <Field label={t("draft.details.keyword")} help={t("draft.details.keywordHelp")}>
           <ContentScope lang={lang}>

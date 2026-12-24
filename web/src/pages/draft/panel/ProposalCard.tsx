@@ -30,7 +30,7 @@ export type ProposalCardProps = {
  * has described it, and then puts it in the slot it was asked for.
  */
 export function ProposalCard({ jobId, slotLabel, onPlace, onClear }: ProposalCardProps) {
-  const { articleId, detail } = useDraft();
+  const { articleId, detail, push } = useDraft();
   const qc = useQueryClient();
   const showError = useApiErrorToast();
   const gen = useImageGeneration(jobId);
@@ -63,7 +63,8 @@ export function ProposalCard({ jobId, slotLabel, onPlace, onClear }: ProposalCar
   });
   const readyId = accepted.data?.image.status === "ready" ? accepted.data.image.id : null;
   useEffect(() => {
-    if (!readyId || placed.current) return;
+    // Nothing may change during a push: the image is placed when it has ended.
+    if (!readyId || placed.current || push.locked) return;
     placed.current = true;
     if (!onPlace) {
       void qc.invalidateQueries({ queryKey: qk.articles.detail(articleId) });
@@ -79,7 +80,7 @@ export function ProposalCard({ jobId, slotLabel, onPlace, onClear }: ProposalCar
         // The slot save shows its own error; keep the card so the image can be placed by hand.
         placed.current = false;
       });
-  }, [readyId, onPlace, onClear, qc, articleId]);
+  }, [readyId, push.locked, onPlace, onClear, qc, articleId]);
 
   const status = gen.data?.job.status;
   if (gen.isError) {
@@ -156,6 +157,7 @@ export function ProposalCard({ jobId, slotLabel, onPlace, onClear }: ProposalCar
             size="sm"
             variant="primary"
             icon={<Check aria-hidden="true" />}
+            disabled={push.locked}
             loading={accept.isPending}
             onClick={() => accept.mutate(image.id)}
           >

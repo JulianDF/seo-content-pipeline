@@ -14,6 +14,8 @@ import { robotFor } from "../../ui/robotSteps.js";
 import { RefreshDialog, useRefreshOptions } from "../published/RefreshDialog.js";
 import { useDraft } from "./context.js";
 import s from "./draft.module.css";
+import { RetryConfirm } from "./RetryConfirm.js";
+import { hasEdits, useRetryArticle } from "./useRetry.js";
 
 export const WRITER_STEPS = [
   { name: "Write", label: t("draft.write.write") },
@@ -29,15 +31,36 @@ export function ArticleStateBanner() {
   const qc = useQueryClient();
   const showError = useApiErrorToast();
 
-  const retry = useMutation({
-    mutationFn: () => api.send("POST", `/api/articles/${a.id}/retry`),
-    onSuccess: () => {
+  const retry = useRetryArticle();
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const startRetry = async (replaceEdits: boolean) => {
+    // Saved first, so that edits made a moment ago are in the history before they are replaced.
+    setSaving(true);
+    const saved = await ensureSaved();
+    setSaving(false);
+    if (!saved) return;
+    try {
+      await retry.mutateAsync({ id: a.id, replaceEdits });
       void qc.invalidateQueries({ queryKey: qk.articles.all() });
       void qc.invalidateQueries({ queryKey: qk.nav.counts() });
-    },
-    onError: (err) =>
-      showError(err, { title: t("draft.failed.retryFailed"), retry: () => retry.mutate() }),
-  });
+    } catch (err) {
+      if (hasEdits(err)) setConfirming(true);
+      else
+        showError(err, {
+          title: t("draft.failed.retryFailed"),
+          retry: () => void startRetry(replaceEdits),
+        });
+    }
+  };
+  const retrying = saving || retry.isPending;
+  const confirmRetry = (
+    <RetryConfirm
+      open={confirming}
+      onOpenChange={setConfirming}
+      onConfirm={() => startRetry(true)}
+    />
+  );
   // Keep the text as it is and go on to review and push, without running the writer again.
   const carryOn = useMutation({
     mutationFn: async () => {
@@ -68,60 +91,66 @@ export function ArticleStateBanner() {
 
   if (a.status === "outline_review") {
     return (
-      <Banner
-        tone="warning"
-        title={t("draft.paused.title")}
-        className={s.stateBanner}
-        action={
-          <Button
-            size="sm"
-            variant="primary"
-            loading={retry.isPending}
-            onClick={() => retry.mutate()}
-          >
-            {t("draft.paused.retry")}
-          </Button>
-        }
-      >
-        {t("draft.paused.body")}
-      </Banner>
+      <>
+        <Banner
+          tone="warning"
+          title={t("draft.paused.title")}
+          className={s.stateBanner}
+          action={
+            <Button
+              size="sm"
+              variant="primary"
+              loading={retrying}
+              onClick={() => void startRetry(false)}
+            >
+              {t("draft.paused.retry")}
+            </Button>
+          }
+        >
+          {t("draft.paused.body")}
+        </Banner>
+        {confirmRetry}
+      </>
     );
   }
   if (a.status === "failed") {
     const reason =
       detail.editorial_report?.error ?? detail.latest_job?.error ?? t("draft.failed.noReason");
     return (
-      <Banner
-        tone="danger"
-        title={t("draft.failed.title")}
-        className={s.stateBanner}
-        action={
-          <div className={s.actions}>
-            <Button
-              size="sm"
-              variant="primary"
-              loading={retry.isPending}
-              disabled={carryOn.isPending}
-              onClick={() => retry.mutate()}
-            >
-              {t("draft.failed.retry")}
-            </Button>
-            {detail.current_version && (
+      <>
+        <Banner
+          tone="danger"
+          title={t("draft.failed.title")}
+          className={s.stateBanner}
+          action={
+            <div className={s.actions}>
               <Button
                 size="sm"
-                loading={carryOn.isPending}
-                disabled={retry.isPending}
-                onClick={() => carryOn.mutate()}
+                variant="primary"
+                loading={retrying}
+                disabled={carryOn.isPending}
+                onClick={() => void startRetry(false)}
               >
-                {t("draft.failed.continue")}
+                {t("draft.failed.retry")}
               </Button>
-            )}
-          </div>
-        }
-      >
-        <p>{reason}</p>
-        <p>{detail.current_version ? t("draft.failed.hasText") : t("draft.failed.noText")}</p>
-      </Banner>
+              {detail.current_version && (
+                <Button
+                  size="sm"
+                  loading={carryOn.isPending}
+                  disabled={retrying}
+                  onClick={() => carryOn.mutate()}
+                >
+                  {t("draft.failed.continue")}
+                </Button>
+              )}
+            </div>
+          }
+        >
+          <p>{reason}</p>
+          <p>{detail.current_version ? t("draft.failed.hasText") : t("draft.failed.noText")}</p>
+        </Banner>
+        {confirmRetry}
+      </>
     );
   }
   if (a.status === "pushed") {

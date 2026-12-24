@@ -1,6 +1,7 @@
 import type { PushBody } from "@scp/shared/articles";
+import type { Db } from "../../db/client.js";
+import type { Tx } from "../articles/edit-lock.js";
 import { type ArticleRow, getCurrentVersionRow } from "../articles/service.js";
-import type { Ctx } from "../images/service.js";
 
 /**
  * The server-side push gate. Only technical conditions refuse a push; nothing editorial does.
@@ -15,12 +16,11 @@ import type { Ctx } from "../images/service.js";
 export type GateResult = { ok: true } | { ok: false; body: Record<string, unknown> };
 
 export async function pushGate(
-  ctx: Ctx,
-  _siteId: string,
+  db: Db | Tx,
   article: ArticleRow,
   body: PushBody,
 ): Promise<GateResult> {
-  const current = await getCurrentVersionRow(ctx.db, article);
+  const current = await getCurrentVersionRow(db, article);
   if (!current) return { ok: false, body: { error: "no_content" } };
   if (body.base_revision !== undefined && body.base_revision !== article.revision) {
     return { ok: false, body: { error: "stale_version", current_revision: article.revision } };

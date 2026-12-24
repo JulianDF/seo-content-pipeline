@@ -13,7 +13,6 @@ import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, api } from "../../api/client.js";
 import { useApiErrorToast } from "../../api/errors.js";
-import { useJob, useTrackedJob } from "../../api/jobs.js";
 import { qk } from "../../api/keys.js";
 import type { Autosave } from "../../hooks/useAutosave.js";
 import { t } from "../../i18n/t.js";
@@ -48,7 +47,8 @@ function download(url: string) {
 
 export type TopBarProps = {
   autosave: Autosave;
-  editable: boolean;
+  /** Changes to this article are saved by the editor. */
+  canEdit: boolean;
   unsaved: boolean;
   conflict: boolean;
   panelOpen: boolean;
@@ -61,7 +61,7 @@ export type TopBarProps = {
 /** Slim bar above the article: back, save state, export and archive, and the push action. */
 export function TopBar({
   autosave,
-  editable,
+  canEdit,
   unsaved,
   conflict,
   panelOpen,
@@ -79,21 +79,13 @@ export function TopBar({
   const showError = useApiErrorToast();
   const reasonId = useId();
   const wp = useWordPressConnection();
-  const [pushJobId, setPushJobId] = useTrackedJob(`draft:${a.id}:push`);
-  const pushJob = useJob(pushJobId);
+  const { push: watch } = draft;
   // The open points shown before the push. `points` is null when they could not be read.
   const [before, setBefore] = useState<{ points: OpenPoints | null } | null>(null);
-  const [pushOpen, setPushOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
 
   const openComments =
     detail.editorial_report?.blocking.filter((b) => b.status === "open").length ?? 0;
-  const pushRunning =
-    pushJob.data !== undefined &&
-    (pushJob.data.status === "queued" || pushJob.data.status === "running");
-  const latestPushRunning =
-    detail.latest_job?.type === "wordpress.push" &&
-    (detail.latest_job.status === "queued" || detail.latest_job.status === "running");
 
   const notConnected = wp.data !== undefined && wp.data.connection === null;
   let blocker: { text: string; link?: { to: string; label: string } } | null = null;
@@ -117,12 +109,14 @@ export function TopBar({
         jobStartSchema,
       );
     },
-    onSuccess: (res) => {
-      setPushJobId(res.job_id);
-      setPushOpen(true);
+    // Read-only from here: text typed after the last save would not be in the push.
+    onMutate: () => watch.setStarting(true),
+    onSuccess: (res) => watch.started(res.job_id),
+    onSettled: () => {
+      watch.setStarting(false);
+      // Closed in every case: a message about a failed start must not sit behind the dialog.
+      setBefore(null);
     },
-    // Closed in every case: a message about a failed start must not sit behind the dialog.
-    onSettled: () => setBefore(null),
     onError: (err) => {
       if (err instanceof Error && err.message === "unsaved") return;
       if (err instanceof ApiError && err.status === 409) {
@@ -130,6 +124,10 @@ export function TopBar({
           // The article changed somewhere else since this editor loaded it.
           toast.show({ title: t("draft.push.changedElsewhere") });
           void draft.reload();
+          return;
+        }
+        if (err.code === "push_running") {
+          watch.noticed();
           return;
         }
         if (err.code === "no_content") {
@@ -161,10 +159,14 @@ export function TopBar({
       void qc.invalidateQueries({ queryKey: qk.nav.counts() });
       navigate("/drafts");
     },
-    onError: (err) => showError(err, { title: t("draft.archive.failed") }),
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === "push_running") watch.noticed();
+      showError(err, { title: t("draft.archive.failed") });
+    },
   });
 
-  const canArchive = a.status !== "archived" && a.status !== "queued" && a.status !== "working";
+  const canArchive =
+    !watch.locked && a.status !== "archived" && a.status !== "queued" && a.status !== "working";
   const hasText = detail.current_version !== null;
 
   return (
@@ -174,7 +176,7 @@ export function TopBar({
         <span>{t("draft.back")}</span>
       </Link>
       <span className={s.topStatus}>
-        {editable &&
+        {canEdit &&
           (conflict ? (
             <span className={s.warnText}>{t("draft.conflict.notSaved")}</span>
           ) : (
@@ -225,8 +227,8 @@ export function TopBar({
         onClick={() => onPanelOpenChange(!panelOpen)}
       />
       {a.status === "review" &&
-        (pushRunning || latestPushRunning ? (
-          <Button variant="primary" loading onClick={() => setPushOpen(true)}>
+        (watch.locked && !push.isPending ? (
+          <Button variant="primary" loading>
             {t("draft.push.running")}
           </Button>
         ) : (
@@ -241,12 +243,12 @@ export function TopBar({
             {t("draft.push.action")}
           </Button>
         ))}
-      {a.status === "review" && blocker && !pushRunning && (
+      {a.status === "review" && blocker && !watch.locked && (
         <span id={reasonId} className={s.pushReason}>
           {blocker.text} {blocker.link && <Link to={blocker.link.to}>{blocker.link.label}</Link>}
         </span>
       )}
-      {a.status === "review" && !blocker && !pushRunning && openComments > 0 && (
+      {a.status === "review" && !blocker && !watch.locked && openComments > 0 && (
         <span id={reasonId} className={s.pushReason}>
           {t("draft.push.openComments", { count: openComments })}{" "}
           <button type="button" className={s.inlineButton} onClick={onShowReview}>
@@ -269,21 +271,18 @@ export function TopBar({
       )}
 
       <Dialog
-        open={pushOpen}
-        onOpenChange={setPushOpen}
+        open={watch.dialogOpen}
+        onOpenChange={watch.setDialogOpen}
         title={t("draft.push.dialogTitle")}
         description={t("draft.push.dialogBody")}
-        footer={<Button onClick={() => setPushOpen(false)}>{t("common.close")}</Button>}
+        footer={<Button onClick={() => watch.setDialogOpen(false)}>{t("common.close")}</Button>}
       >
-        {pushJobId || detail.latest_job?.type === "wordpress.push" ? (
+        {/* The page watches the job itself (usePush), so it also ends with this dialog closed. */}
+        {watch.jobId ? (
           <JobProgress
-            jobId={pushJobId ?? detail.latest_job?.id ?? ""}
+            jobId={watch.jobId}
             title={t("draft.push.progressTitle")}
             steps={PUSH_STEPS}
-            onSettled={() => {
-              void qc.invalidateQueries({ queryKey: qk.articles.all() });
-              void qc.invalidateQueries({ queryKey: qk.nav.counts() });
-            }}
           />
         ) : null}
         {a.status === "pushed" && (

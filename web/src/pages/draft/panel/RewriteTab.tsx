@@ -167,6 +167,7 @@ export function RewriteTab() {
         void qc.invalidateQueries({ queryKey: qk.articles.detail(articleId) });
         return;
       }
+      if (err instanceof ApiError && err.code === "push_running") draft.push.noticed();
       showError(err, { title: t("draft.rewrite.acceptFailed") });
     },
   });
@@ -177,7 +178,12 @@ export function RewriteTab() {
       decided();
       void qc.invalidateQueries({ queryKey: qk.articles.detail(articleId) });
     },
-    onError: (err) => showError(err, { title: t("draft.rewrite.rejectFailed") }),
+    onError: (err) => {
+      // Someone else decided it: show what is still open.
+      if (err instanceof ApiError && err.code === "already_decided")
+        void qc.invalidateQueries({ queryKey: qk.articles.detail(articleId) });
+      showError(err, { title: t("draft.rewrite.rejectFailed") });
+    },
   });
   const acceptAll = useMutation({
     mutationFn: async () => {
@@ -195,6 +201,7 @@ export function RewriteTab() {
     },
     onError: (err) => {
       if (err instanceof Error && err.message === "unsaved") return;
+      if (err instanceof ApiError && err.code === "push_running") draft.push.noticed();
       showError(err, { title: t("draft.rewrite.acceptFailed") });
     },
   });
@@ -334,6 +341,7 @@ export function RewriteTab() {
                     <Button
                       size="sm"
                       icon={<X />}
+                      disabled={draft.push.locked}
                       loading={reject.isPending && reject.variables?.id === sug.id}
                       onClick={() => reject.mutate(sug)}
                     >
@@ -461,7 +469,9 @@ export function RewriteTab() {
           {activeJob && <p className={s.muted}>{t("draft.rewrite.oneAtATime")}</p>}
         </form>
       ) : (
-        <p className={s.muted}>{t("draft.rewrite.readOnly")}</p>
+        <p className={s.muted}>
+          {t(draft.push.locked ? "draft.push.lockedNote" : "draft.rewrite.readOnly")}
+        </p>
       )}
 
       <section aria-labelledby="comments-title" className={s.stack}>

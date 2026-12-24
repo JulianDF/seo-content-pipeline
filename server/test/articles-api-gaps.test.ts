@@ -143,7 +143,7 @@ describe("push gate", () => {
 });
 
 describe("PATCH /api/articles/:id", () => {
-  it("saves details, records an event per field and bumps the revision for checked fields", async () => {
+  it("saves details, records an event per field and bumps the revision for every change", async () => {
     const a = await seed();
     const r = await t.request("editor", "PATCH", `/api/articles/${a.id}`, {
       base_revision: 1,
@@ -186,9 +186,9 @@ describe("PATCH /api/articles/:id", () => {
       tags: ["soil", "tomatoes"],
     });
 
-    // Tags only: no revision bump.
+    // Tags count too, so a second tab with old tags is refused.
     const r2 = await t.request("editor", "PATCH", `/api/articles/${a.id}`, { tags: ["soil"] });
-    expect(r2.json().revision).toBe(2);
+    expect(r2.json().revision).toBe(3);
     // Nothing changed: no event.
     const before = (await eventsOf("article.details_changed", a.id)).length;
     await t.request("editor", "PATCH", `/api/articles/${a.id}`, { tags: ["soil"] });

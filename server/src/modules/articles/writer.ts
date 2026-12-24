@@ -80,6 +80,7 @@ import {
   getArticle,
   getCurrentVersionRow,
   markArticleFailed,
+  mergeAttributes,
   notify,
   readReport,
   requestedWordsOf,
@@ -567,7 +568,7 @@ async function writeStage(env: Env) {
         excerpt: out.excerpt,
         metaTitle: out.meta_title,
         metaDescription: out.meta_description,
-        attributes: { ...attributesOf(article), sources_heading: sourcesHeading },
+        attributes: mergeAttributes({ sources_heading: sourcesHeading }),
         plan: null,
         editorialReport: report,
         updatedAt: new Date(),
@@ -1054,13 +1055,12 @@ async function readyStage(env: Env, imageWarnings: readonly string[]) {
       .set({
         status: "review",
         editorialReport: report,
-        attributes: {
-          ...attributesOf(article),
+        attributes: mergeAttributes({
           word_count: words,
           revised,
           editor_verdict: report.verdict,
           playbook_version: pv.number,
-        },
+        }),
         playbookVersionId: article.playbookVersionId ?? pv.id,
         updatedAt: new Date(),
       })

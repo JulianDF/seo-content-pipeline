@@ -5,14 +5,16 @@ import {
   wordpressPostsQuerySchema,
   wordpressSyncBodySchema,
 } from "@scp/shared/wordpress";
-import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   normalizeBaseUrl,
   WordPressClient,
   WordPressError,
 } from "../../connectors/wordpress/client.js";
-import { articles, jobs, wpPosts } from "../../db/schema.js";
+import type { Db } from "../../db/client.js";
+import { articles, wpPosts } from "../../db/schema.js";
+import { enqueue } from "../../jobs/queue.js";
 import { registerHandler } from "../../jobs/runner.js";
 import {
   deleteConnection,
@@ -23,11 +25,12 @@ import {
 } from "../../lib/connections.js";
 import { recordEvent } from "../../lib/events.js";
 import { invalidRequest } from "../../lib/validation.js";
+import { activePushJob, lockArticle } from "../articles/edit-lock.js";
 import type { AppModule } from "../types.js";
 import { beforePush } from "./before-push.js";
 import { pushGate } from "./gate.js";
 import { MEDIA_IMPORT_JOB, mediaImportPayloadSchema, runMediaImport } from "./media-import.js";
-import { PUSH_JOB, pushPayloadSchema, runPush } from "./push.js";
+import { approvedState, PUSH_JOB, pushPayloadSchema, runPush } from "./push.js";
 import { getWordPressClient } from "./service.js";
 import { getSiteCheck, runSiteCheck } from "./site-check.js";
 import { runSync, SYNC_JOB, syncPayloadSchema } from "./sync.js";
@@ -386,39 +389,35 @@ const mod: AppModule = {
       if (!(await describeConnection({ db }, siteId, "wordpress"))) {
         return reply.code(409).send({ error: "not_connected" });
       }
-      // An open push job for this article is returned as is (pushes are idempotent).
-      const [running] = await db
-        .select({ id: jobs.id })
-        .from(jobs)
-        .where(
-          and(
-            eq(jobs.siteId, siteId),
-            eq(jobs.type, PUSH_JOB),
-            eq(jobs.subjectType, "article"),
-            eq(jobs.subjectId, article.id),
-            inArray(jobs.status, ["queued", "running"]),
-          ),
-        )
-        .limit(1);
-      if (running) return reply.code(202).send({ job_id: running.id });
-
-      const gate = await pushGate(ctx, siteId, article, body.data);
-      if (!gate.ok) return reply.code(409).send(gate.body);
-
-      const job = await ctx.enqueue({
-        siteId,
-        type: PUSH_JOB,
-        payload: { articleId: article.id },
-        subjectType: "article",
-        subjectId: article.id,
-        dedupe: true,
-        ...(req.user ? { createdBy: req.user.id } : {}),
+      // One transaction under the article's row lock: an edit is either part of what is approved
+      // here, or refused with `push_running` because the job exists.
+      const result = await db.transaction(async (tx) => {
+        const fresh = await lockArticle(tx, siteId, article.id);
+        if (!fresh) return { code: 404, body: { error: "not_found" } };
+        // An open push job for this article is returned as is (pushes are idempotent).
+        const running = await activePushJob(tx, siteId, article.id);
+        if (running) return { code: 202, body: { job_id: running.id } };
+        if (fresh.status !== "review") {
+          return { code: 409, body: { error: "not_in_review", status: fresh.status } };
+        }
+        const gate = await pushGate(tx, fresh, body.data);
+        if (!gate.ok) return { code: 409, body: gate.body };
+        const job = await enqueue(tx as unknown as Db, {
+          siteId,
+          type: PUSH_JOB,
+          payload: { articleId: fresh.id, ...(await approvedState(tx, fresh)) },
+          subjectType: "article",
+          subjectId: fresh.id,
+          dedupe: true,
+          ...(req.user ? { createdBy: req.user.id } : {}),
+        });
+        await tx
+          .update(articles)
+          .set({ lastJobId: job.id })
+          .where(and(eq(articles.id, fresh.id), eq(articles.siteId, siteId)));
+        return { code: 202, body: { job_id: job.id } };
       });
-      await db
-        .update(articles)
-        .set({ lastJobId: job.id })
-        .where(and(eq(articles.id, article.id), eq(articles.siteId, siteId)));
-      return reply.code(202).send({ job_id: job.id });
+      return reply.code(result.code).send(result.body);
     });
   },
 

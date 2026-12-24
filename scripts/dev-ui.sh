@@ -3,7 +3,7 @@
 #
 # Usage: scripts/dev-ui.sh [port] [--rtl] [--fresh] [--print-only]
 #
-# Creates the database scp_dev_<port> on the local dev Postgres (127.0.0.1:54329), fills it with
+# Creates the database scp_dev_<port> on the local dev Postgres (127.0.0.1:54330), fills it with
 # fixture data (server/scripts/dev-seed.ts), builds what is stale, and starts the server and the
 # worker from the built output. It does not read .env and it sets no model provider keys.
 # The login it prints is generated for this run and is only valid for this local database.
@@ -34,8 +34,8 @@ for arg in "$@"; do
 done
 
 DB_NAME="scp_dev_${PORT}"
-ADMIN_URL="postgres://scp:scp@127.0.0.1:54329/postgres"
-DATABASE_URL="postgres://scp:scp@127.0.0.1:54329/${DB_NAME}"
+ADMIN_URL="postgres://scp:scp@127.0.0.1:54330/postgres"
+DATABASE_URL="postgres://scp:scp@127.0.0.1:54330/${DB_NAME}"
 rand() { node -e "process.stdout.write(require('node:crypto').randomBytes($1).toString('$2'))"; }
 APP_SECRET="$(rand 32 hex)"
 ADMIN_PASSWORD="$(rand 12 base64url)"
@@ -82,7 +82,7 @@ ADMIN_URL="$ADMIN_URL" DB_NAME="$DB_NAME" FRESH="$FRESH" node --input-type=modul
 import pg from "pg";
 const c = new pg.Client({ connectionString: process.env.ADMIN_URL });
 try { await c.connect(); } catch (e) {
-  console.error("Cannot reach the dev Postgres on 127.0.0.1:54329. Start it first (see AGENTS.md, Commands).");
+  console.error("Cannot reach the dev Postgres on 127.0.0.1:54330. Start it first (see AGENTS.md, Commands).");
   process.exit(1);
 }
 const name = process.env.DB_NAME;

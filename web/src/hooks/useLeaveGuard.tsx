@@ -23,6 +23,15 @@ export function useLeaveGuard({ when, onBeforeLeave }: LeaveGuardOptions): React
       when && currentLocation.pathname !== nextLocation.pathname,
   );
   const tried = useRef(false);
+  // The person can answer the question while the save still runs; only the first one proceeds.
+  const left = useRef(false);
+  const leave = () => {
+    if (left.current || blocker.state !== "blocked") return;
+    left.current = true;
+    blocker.proceed();
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
 
   // Tab close, reload, external links: the browser shows its own prompt.
   useEffect(() => {
@@ -38,12 +47,13 @@ export function useLeaveGuard({ when, onBeforeLeave }: LeaveGuardOptions): React
   useEffect(() => {
     if (blocker.state !== "blocked") {
       tried.current = false;
+      if (blocker.state === "unblocked") left.current = false;
       return;
     }
     if (tried.current || !onBeforeLeave) return;
     tried.current = true;
     void onBeforeLeave().then((ok) => {
-      if (ok && blocker.state === "blocked") blocker.proceed();
+      if (ok) leaveRef.current();
     });
   }, [blocker, onBeforeLeave]);
 
@@ -59,9 +69,7 @@ export function useLeaveGuard({ when, onBeforeLeave }: LeaveGuardOptions): React
       cancelLabel={t("leave.stay")}
       confirmLabel={t("leave.leave")}
       danger
-      onConfirm={() => {
-        if (blocker.state === "blocked") blocker.proceed();
-      }}
+      onConfirm={leave}
     />
   );
 }

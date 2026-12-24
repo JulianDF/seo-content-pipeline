@@ -19,11 +19,13 @@ import { recordEvent } from "../../lib/events.js";
 import { roleUsable } from "../../lib/roles.js";
 import { invalidRequest } from "../../lib/validation.js";
 import { InvalidOutputError, LlmError, ModelRefusalError } from "../../llm/errors.js";
+import { PUSH_RUNNING } from "../articles/edit-lock.js";
 import type { AppContext, AppModule, RouteContext } from "../types.js";
 import {
   acceptProposal,
   applyCatalogue,
   articlesReferencing,
+  assertNotInPush,
   deleteImage,
   describeWithVision,
   embedImage,
@@ -37,6 +39,7 @@ import {
   imageRoleStatus,
   imageUnavailableMessage,
   ingestImageDetailed,
+  PushRunningError,
   rejectProposal,
   SlotError,
   setArticleImages,
@@ -171,6 +174,7 @@ function sendImageError(reply: FastifyReply, err: unknown): FastifyReply {
   if (err instanceof ImageInUseError) {
     return reply.code(409).send({ error: "image_in_use", articles: err.articles });
   }
+  if (err instanceof PushRunningError) return reply.code(409).send(PUSH_RUNNING);
   throw err;
 }
 
@@ -356,6 +360,11 @@ function registerRoutes(app: FastifyInstance, ctx: RouteContext): void {
         message: VISION_NOT_CONFIGURED_MESSAGE,
       });
     }
+    try {
+      await ctx.db.transaction((tx) => assertNotInPush(ctx, tx, siteId, row));
+    } catch (err) {
+      return sendImageError(reply, err);
+    }
     return { job: toJobView(await enqueueCatalogue(ctx, siteId, row.id, { requireVision: true })) };
   });
 
@@ -480,7 +489,7 @@ function registerRoutes(app: FastifyInstance, ctx: RouteContext): void {
         const code = err.code === "article_not_found" ? 404 : err.code === "duplicate" ? 400 : 422;
         return reply.code(code).send({ error: err.code, image_ids: err.ids });
       }
-      throw err;
+      return sendImageError(reply, err);
     }
     return { ok: true };
   });

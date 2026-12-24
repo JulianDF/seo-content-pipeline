@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const run = promisify(execFile);
 const root = resolve(import.meta.dirname, "../..");
 const base = new URL(
-  process.env.TEST_DATABASE_URL ?? "postgres://scp:scp@127.0.0.1:54329/postgres",
+  process.env.TEST_DATABASE_URL ?? "postgres://scp:scp@127.0.0.1:54330/postgres",
 );
 const name = `scp_dev_seedtest_${randomUUID().replaceAll("-", "")}`;
 let media = "";

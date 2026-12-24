@@ -55,7 +55,7 @@ export function Measurements() {
       size="sm"
       icon={<RefreshCw />}
       loading={measure.isPending}
-      disabled={detail.current_version === null}
+      disabled={detail.current_version === null || draft.push.locked}
       onClick={() => measure.mutate()}
     >
       {t("draft.review.measure")}
