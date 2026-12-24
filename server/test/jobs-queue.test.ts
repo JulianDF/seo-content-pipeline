@@ -159,7 +159,10 @@ describe("fail and retry", () => {
     await fail(t.db, job.id, "w", { message: "x" }, { retryable: true });
     expect((await getJob(t.db, job.id))?.status).toBe("failed");
     const again = await retry(t.db, job.id);
-    expect(again).toMatchObject({ ok: true, job: { status: "queued", attempts: 0, error: null } });
+    expect(again).toMatchObject({
+      ok: true,
+      job: { status: "queued", attempts: 0, error: null, startedAt: null },
+    });
     expect(again.ok && again.job.steps).toEqual(steps);
   });
 

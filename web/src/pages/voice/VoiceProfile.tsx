@@ -47,7 +47,7 @@ export function VoiceProfile({ canEdit, language }: { canEdit: boolean; language
         <SectionLoading>
           <Skeleton lines={4} />
         </SectionLoading>
-      ) : voice.isError ? (
+      ) : voice.isError && !voice.data ? (
         <Banner
           tone="danger"
           title={t("styleGuide.voice.loadFailed")}
@@ -60,12 +60,7 @@ export function VoiceProfile({ canEdit, language }: { canEdit: boolean; language
           {describeError(voice.error)}
         </Banner>
       ) : (
-        <VoiceEditor
-          key={profile ? `${profile.id}:${profile.updated_at}` : "none"}
-          profile={profile}
-          canEdit={canEdit}
-          language={language}
-        />
+        <VoiceEditor profile={profile} canEdit={canEdit} language={language} />
       )}
       {canEdit && (
         <JobRunner
@@ -109,11 +104,14 @@ function VoiceEditor({
   canEdit: boolean;
   language: string;
 }) {
-  const [content, setContent] = useState(profile?.content ?? "");
+  // Null until something is typed, so the box follows what is stored.
+  const [edit, setEdit] = useState<string | null>(null);
+  const saved = profile?.content ?? "";
+  const content = edit ?? saved;
   const { run, pending } = useAction();
   const toast = useToast();
   const qc = useQueryClient();
-  const dirty = content !== (profile?.content ?? "");
+  const dirty = content !== saved;
   useUnsaved(canEdit && dirty);
 
   if (!profile && !canEdit) {
@@ -131,6 +129,8 @@ function VoiceEditor({
       { title: t("styleGuide.voice.saveFailed") },
     );
     if (res.ok) {
+      qc.setQueryData(qk.settings.item("voice"), res.value);
+      setEdit(null);
       toast.show({ tone: "success", title: t("styleGuide.voice.saved") });
       void qc.invalidateQueries({ queryKey: qk.settings.all() });
       void qc.invalidateQueries({ queryKey: qk.styleGuide.all() });
@@ -166,8 +166,8 @@ function VoiceEditor({
             minRows={8}
             maxRows={22}
             value={content}
-            readOnly={!canEdit}
-            onChange={(e) => setContent(e.target.value)}
+            readOnly={!canEdit || pending}
+            onChange={(e) => setEdit(e.target.value)}
           />
         </ContentScope>
       </Field>
@@ -181,11 +181,7 @@ function VoiceEditor({
           >
             {t("styleGuide.voice.save")}
           </Button>
-          {dirty && (
-            <Button onClick={() => setContent(profile?.content ?? "")}>
-              {t("styleGuide.discard")}
-            </Button>
-          )}
+          {dirty && <Button onClick={() => setEdit(null)}>{t("styleGuide.discard")}</Button>}
         </div>
       )}
     </form>

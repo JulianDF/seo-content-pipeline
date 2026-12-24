@@ -65,7 +65,7 @@ export function Webhook() {
         <SectionLoading>
           <Skeleton lines={4} />
         </SectionLoading>
-      ) : q.isError ? (
+      ) : q.isError && !q.data ? (
         <Banner
           tone="danger"
           title={t("settings.notif.loadFailed")}
@@ -78,11 +78,7 @@ export function Webhook() {
           {describeError(q.error)}
         </Banner>
       ) : (
-        <WebhookForm
-          key={JSON.stringify(q.data.connection)}
-          connection={q.data.connection}
-          onSecret={setSecretOnce}
-        />
+        <WebhookForm connection={q.data.connection} onSecret={setSecretOnce} />
       )}
     </Group>
   );
@@ -101,13 +97,16 @@ function WebhookForm({
   const { run: runTest, pending: testing } = useAction();
   const { run: runRotate } = useAction();
   const { run: runRemove } = useAction();
-  const [url, setUrl] = useState(connection?.url ?? "");
-  const [events, setEvents] = useState<NotificationKind[]>(
-    (connection?.events ?? []).filter((e): e is NotificationKind =>
+  const stored = {
+    url: connection?.url ?? "",
+    events: (connection?.events ?? []).filter((e): e is NotificationKind =>
       (NOTIFICATION_KINDS as readonly string[]).includes(e),
     ),
-  );
-  const [allowPrivate, setAllowPrivate] = useState(connection?.allow_private ?? false);
+    allowPrivate: connection?.allow_private ?? false,
+  };
+  // Only what was changed here is held, so the rest follows what is stored.
+  const [edits, setEdits] = useState<Partial<typeof stored>>({});
+  const { url, events, allowPrivate } = { ...stored, ...edits };
   const [error, setError] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | undefined>();
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -140,6 +139,11 @@ function WebhookForm({
     );
     if (res.ok) {
       if (res.value.signing_secret) onSecret(res.value.signing_secret);
+      // The secret stays out of the cache.
+      qc.setQueryData(qk.settings.item("notification-webhook"), {
+        connection: res.value.connection,
+      });
+      setEdits({});
       toast.show({ tone: "success", title: t("settings.notif.webhook.saved") });
       refresh();
     } else {
@@ -176,6 +180,9 @@ function WebhookForm({
     });
     if (!res.ok) throw res.error;
     onSecret(null);
+    setEdits({});
+    setTestResult(null);
+    setError(null);
     refresh();
   }
 
@@ -218,7 +225,7 @@ function WebhookForm({
           value={url}
           placeholder="https://hooks.example.com/scp"
           autoComplete="off"
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => setEdits((cur) => ({ ...cur, url: e.target.value }))}
         />
       </Field>
       <Fieldset
@@ -231,7 +238,13 @@ function WebhookForm({
               key={k}
               checked={events.includes(k)}
               onChange={(e) =>
-                setEvents((cur) => (e.target.checked ? [...cur, k] : cur.filter((x) => x !== k)))
+                setEdits((cur) => {
+                  const list = cur.events ?? stored.events;
+                  return {
+                    ...cur,
+                    events: e.target.checked ? [...list, k] : list.filter((x) => x !== k),
+                  };
+                })
               }
             >
               {t(KIND_NAME[k])}
@@ -241,7 +254,7 @@ function WebhookForm({
       </Fieldset>
       <Checkbox
         checked={allowPrivate}
-        onChange={(e) => setAllowPrivate(e.target.checked)}
+        onChange={(e) => setEdits((cur) => ({ ...cur, allowPrivate: e.target.checked }))}
         description={t("settings.notif.webhook.allowPrivate.help")}
       >
         {t("settings.notif.webhook.allowPrivate")}

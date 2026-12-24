@@ -160,7 +160,7 @@ describe("getPagePerformance", () => {
   });
 
   it("sets low confidence under 200 impressions in either period", async () => {
-    await seedTrend(1, 28, 28, { impressions: 10 });
+    await seedTrend(1, 140, 28, { impressions: 10 });
     const [p] = await getPagePerformance(t.db, t.siteId);
     expect(p?.impressions).toBe(280);
     expect(p?.confidence).toBe("medium");
@@ -171,6 +171,7 @@ describe("getPagePerformance", () => {
 
 describe("findDecliningPosts", () => {
   it("applies the thresholds and every exclusion", async () => {
+    await seedTrend(99, 28_000, 28_000); // the rest of the site is steady
     const a = await seedTrend(1, 280, 112); // qualifies
     await seedTrend(2, 280, 252); // only 10% down
     const small = await seedTrend(3, 28, 28); // 50% but only 14 clicks lost
@@ -305,6 +306,8 @@ describe("getArticleOutcomes", () => {
   it("aligns windows on the first impression after the push and ignores earlier rows", async () => {
     const url = "https://example.test/post-1/";
     const id = await seedPost(t, { wpId: 1, url, publishedDaysAgo: 100 });
+    // The published length counts, not the draft's.
+    await t.db.update(wpPosts).set({ wordCount: 1900 }).where(eq(wpPosts.id, id));
     const pushDate = addDays(E, -70);
     await seedArticle(t, {
       wpId: 1,
@@ -366,7 +369,7 @@ describe("getArticleOutcomes", () => {
     });
     expect(o?.attributes).toEqual({
       cluster: "Garden",
-      word_count: 2100,
+      word_count: 1900,
       intent: "informational",
       playbook_version: 3,
       revised: true,
@@ -509,6 +512,7 @@ describe("performance.propose_refreshes", () => {
 
   it("creates at most five a run and the rest the next time", async () => {
     await connect();
+    await seedTrend(99, 28_000, 28_000);
     for (let i = 1; i <= 7; i += 1) await seedTrend(i, 280 + i * 28, 112);
     expect((await run())?.result).toMatchObject({
       declining_found: 7,
@@ -525,7 +529,10 @@ describe("experiments", () => {
   async function seedOutcome(n: number, perDay: number, attrs: Record<string, unknown>) {
     const url = `https://example.test/exp-${n}/`;
     const id = await seedPost(t, { wpId: n, url });
-    const pushDate = addDays(E, -45);
+    if (typeof attrs.word_count === "number") {
+      await t.db.update(wpPosts).set({ wordCount: attrs.word_count }).where(eq(wpPosts.id, id));
+    }
+    const pushDate = addDays(E, -70);
     await seedArticle(t, {
       wpId: n,
       pushedAt: new Date(`${pushDate}T00:00:00Z`),
@@ -540,6 +547,16 @@ describe("experiments", () => {
       impressions: perDay * 20,
     });
   }
+  /** Another page with data every day, so the site has stored days for the whole period. */
+  const seedSiteDays = () =>
+    seedMetrics(t, {
+      postId: null,
+      url: "https://example.test/other/",
+      start: addDays(E, -70),
+      days: 71,
+      clicks: 1,
+      impressions: 10,
+    });
   async function experiment(dimension: string) {
     const res = await t.request("admin", "POST", "/api/experiments", { name: "Test", dimension });
     expect(res.statusCode).toBe(201);
@@ -547,6 +564,7 @@ describe("experiments", () => {
   }
 
   it("reports a clear difference between two groups with a likely direction", async () => {
+    await seedSiteDays();
     const short = [1, 1, 2, 2, 2, 3, 3, 3];
     const long = [5, 6, 6, 7, 7, 8, 8, 9];
     const mid = [3, 4, 4, 5, 5, 5, 6, 6];
@@ -577,9 +595,10 @@ describe("experiments", () => {
   });
 
   it("never names a winner from thin data or an interval that spans zero", async () => {
+    await seedSiteDays();
     for (let i = 0; i < 7; i += 1) await seedOutcome(i + 1, 1, { word_count: 300 + i });
-    for (let i = 0; i < 8; i += 1) await seedOutcome(i + 40, 5, { word_count: 1000 + i });
-    for (let i = 0; i < 8; i += 1) await seedOutcome(i + 20, 9, { word_count: 2000 + i });
+    for (let i = 0; i < 7; i += 1) await seedOutcome(i + 40, 5, { word_count: 1000 + i });
+    for (let i = 0; i < 7; i += 1) await seedOutcome(i + 20, 9, { word_count: 2000 + i });
     const exp = await experiment("length_band");
     const thin = await t.request("editor", "GET", `/api/experiments/${exp.id}/results`);
     expect(thin.json().verdict).toBe("not_enough_data");
@@ -589,6 +608,7 @@ describe("experiments", () => {
     await t.db.delete(articles).where(eq(articles.siteId, t.siteId));
     await t.db.delete(searchMetrics).where(eq(searchMetrics.siteId, t.siteId));
     await t.db.delete(wpPosts).where(eq(wpPosts.siteId, t.siteId));
+    await seedSiteDays();
     const mixed = [3, 9, 5, 12, 4, 10, 6, 8];
     const mixed2 = [4, 8, 6, 11, 5, 9, 7, 7];
     const mixed3 = [5, 7, 6, 9, 5, 8, 7, 8];
@@ -601,6 +621,7 @@ describe("experiments", () => {
   });
 
   it("groups by the custom tag, and leaves out refreshes, untagged and immature articles", async () => {
+    await seedSiteDays();
     const exp = await experiment("custom");
     for (let i = 0; i < 8; i += 1) await seedOutcome(i + 1, 2, { experiment: { [exp.id]: "a" } });
     for (let i = 0; i < 8; i += 1) await seedOutcome(i + 20, 8, { experiment: { [exp.id]: "b" } });
@@ -613,7 +634,7 @@ describe("experiments", () => {
       [
         ...outcomes,
         ...(refresh ? [{ ...refresh, kind: "refresh" as const }] : []),
-        ...(refresh ? [{ ...refresh, window_28_complete: false }] : []),
+        ...(refresh ? [{ ...refresh, comparable: false }] : []),
       ],
       { seed: 1 },
     );
@@ -731,6 +752,11 @@ describe("before and after", () => {
       clicks: 1,
       impressions: 50,
     });
+    // More clicks from the day compared: 7 against 21.
+    await t.db
+      .update(searchMetrics)
+      .set({ clicks: 3 })
+      .where(gte(searchMetrics.date, addDays(E, -10)));
     const ok = await t.request(
       "editor",
       "GET",
@@ -770,12 +796,14 @@ describe("read routes", () => {
     expect(
       (await t.request("editor", "GET", "/api/performance/pages")).json().pages[1].length_band,
     ).toBeNull();
+    await t.db.update(wpPosts).set({ wordCount: 1500 }).where(eq(wpPosts.id, a.id));
     for (const [i, w] of [800, 1000, 2000, 2500, 3000].entries()) {
       await seedArticle(t, {
         wpId: 100 + i,
         pushedAt: new Date(),
-        attributes: { word_count: w },
       });
+      const id = await seedPost(t, { wpId: 100 + i });
+      await t.db.update(wpPosts).set({ wordCount: w, status: "draft" }).where(eq(wpPosts.id, id));
     }
     const res = await t.request("editor", "GET", "/api/performance/pages?sort=clicks&dir=desc");
     expect(res.statusCode).toBe(200);

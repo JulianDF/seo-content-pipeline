@@ -3,13 +3,15 @@ import {
   createUserRequestSchema,
   type UserListResponse,
 } from "@scp/shared";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { isLastEnabledAdmin } from "../../auth/admins.js";
 import { recordEvent } from "../../auth/events.js";
 import { type Guards, sessionToken } from "../../auth/guards.js";
 import { hashPassword, verifyPassword } from "../../auth/password.js";
-import { deleteUserSessions } from "../../auth/sessions.js";
+import { deleteUserSessions, hashToken } from "../../auth/sessions.js";
+import type { LoginThrottle } from "../../auth/throttle.js";
 import type { Config } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { events, jobs, users } from "../../db/schema.js";
@@ -19,9 +21,9 @@ const idParamsSchema = z.object({ id: z.uuid() });
 
 export function registerUserRoutes(
   app: FastifyInstance,
-  deps: { db: Db; config: Config; guards: Guards },
+  deps: { db: Db; config: Config; guards: Guards; throttle: LoginThrottle },
 ): void {
-  const { db, config, guards } = deps;
+  const { db, config, guards, throttle } = deps;
 
   app.get(
     "/api/users",
@@ -76,13 +78,17 @@ export function registerUserRoutes(
     if (target.username === config.adminUsername) {
       return reply.code(409).send({ error: "cannot_delete_bootstrap_admin" });
     }
-    await db.transaction(async (tx) => {
+    const deleted = await db.transaction(async (tx) => {
+      // The last enabled admin stays, also when two admins delete each other at once.
+      if (await isLastEnabledAdmin(tx, target.id)) return false;
       // events and jobs reference users without ON DELETE; detach history, keep the rows.
       await tx.update(events).set({ actorUserId: null }).where(eq(events.actorUserId, target.id));
       await tx.update(jobs).set({ createdBy: null }).where(eq(jobs.createdBy, target.id));
       // Sessions go with the user (ON DELETE CASCADE).
       await tx.delete(users).where(eq(users.id, target.id));
+      return true;
     });
+    if (!deleted) return reply.code(409).send({ error: "last_admin" });
     await recordEvent(db, {
       type: "user.deleted",
       actorUserId: req.user?.id,
@@ -105,28 +111,18 @@ export function registerUserRoutes(
           if (target.id === req.user?.id) {
             return reply.code(409).send({ error: "cannot_disable_self" });
           }
-          // The last enabled admin cannot be disabled. The enabled admins are locked for the
-          // check, so two admins disabling each other at once cannot both succeed.
+          // The last enabled admin cannot be disabled, also when two admins disable each other
+          // at once.
           const blocked = await db.transaction(async (tx) => {
-            await tx.execute(
-              sql`select pg_advisory_xact_lock(hashtextextended('users.admins', 0))`,
-            );
-            if (target.role === "admin" && target.disabledAt === null) {
-              const enabledAdmins = await tx
-                .select({ id: users.id })
-                .from(users)
-                .where(and(eq(users.role, "admin"), isNull(users.disabledAt)))
-                .for("update");
-              if (enabledAdmins.length <= 1) return true;
-            }
+            if (await isLastEnabledAdmin(tx, target.id)) return true;
             await tx
               .update(users)
               .set({ disabledAt: target.disabledAt ?? new Date(), updatedAt: new Date() })
               .where(eq(users.id, target.id));
+            await deleteUserSessions(tx, target.id);
             return false;
           });
           if (blocked) return reply.code(409).send({ error: "last_admin" });
-          await deleteUserSessions(db, target.id);
         } else {
           await db
             .update(users)
@@ -166,19 +162,54 @@ export function registerUserRoutes(
       // The environment is the source of truth for this account (see ensureAdminUser).
       return reply.code(409).send({ error: "password_managed_by_environment" });
     }
+    const ownToken = isSelf ? sessionToken(req, config) : undefined;
     if (isSelf) {
       const current = body.data.currentPassword;
-      if (!current || !(await verifyPassword(current, target.passwordHash))) {
+      if (!current) return reply.code(403).send({ error: "invalid_current_password" });
+      // Counted per session: a stolen session cannot be used to guess the password, from
+      // whatever address, and its owner can still sign in and change it in a new session.
+      const slot = throttle.reserve(target.username, `session:${hashToken(ownToken ?? "")}`);
+      if (!slot.allowed) {
+        return reply
+          .code(429)
+          .header("Retry-After", String(slot.retryAfterSeconds))
+          .send({ error: "too_many_attempts" });
+      }
+      await slot.wait();
+      if (!(await verifyPassword(current, target.passwordHash))) {
+        await recordEvent(db, {
+          type: "user.password_change_failed",
+          actorUserId: actor.id,
+          subjectId: target.id,
+          data: { ip: req.ip },
+        });
         return reply.code(403).send({ error: "invalid_current_password" });
       }
+      slot.release();
     }
     const passwordHash = await hashPassword(body.data.password);
-    await db
-      .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(users.id, target.id));
-    // Self-change keeps the current session so the user is not logged out of this browser.
-    await deleteUserSessions(db, target.id, isSelf ? sessionToken(req, config) : undefined);
+    const changed = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(users)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(
+          and(
+            eq(users.id, target.id),
+            // Someone else reset the password since it was checked: their change stands.
+            isSelf ? eq(users.passwordHash, target.passwordHash) : undefined,
+          ),
+        )
+        .returning({ id: users.id });
+      if (rows.length === 0) return false;
+      // Self-change keeps the current session so the user is not logged out of this browser.
+      await deleteUserSessions(tx, target.id, ownToken);
+      return true;
+    });
+    if (!changed) {
+      return isSelf
+        ? reply.code(403).send({ error: "invalid_current_password" })
+        : reply.code(404).send({ error: "not_found" });
+    }
     await recordEvent(db, {
       type: "user.password_changed",
       actorUserId: actor.id,

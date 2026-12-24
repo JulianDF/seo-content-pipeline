@@ -85,13 +85,17 @@ export const ACCEPT_FEEDS: readonly string[] = [
 
 const MAX_REDIRECTS = 3;
 const USER_AGENT = "Mozilla/5.0 (compatible; ContentPipelineFetcher/1.0)";
+/** The only IPv6 block with public addresses. ipaddr.js calls the unassigned rest unicast too. */
+const PUBLIC_IPV6: [ipaddr.IPv6, number] = [ipaddr.IPv6.parse("2000::"), 3];
 const BLOCKED_HOSTNAMES = new Set(["localhost", "metadata.google.internal", "metadata"]);
 const BLOCKED_SUFFIXES = [".localhost", ".local", ".internal", ".localdomain", ".home.arpa"];
+/** Addresses inside a cloud provider. Most are in a blocked range too; the Azure one is not. */
 const METADATA_ADDRESSES = new Set([
   "169.254.169.254",
   "169.254.170.2",
   "100.100.100.200",
   "192.0.0.192",
+  "168.63.129.16",
   "fd00:ec2::254",
 ]);
 
@@ -115,7 +119,9 @@ export function blockedReason(address: string): string | null {
     return "ipv4-compatible (::/96)";
   }
   const range = parsed.range();
-  return range === "unicast" ? null : range;
+  if (range !== "unicast") return range;
+  if (parsed.kind() === "ipv6" && !(parsed as ipaddr.IPv6).match(PUBLIC_IPV6)) return "unassigned";
+  return null;
 }
 
 export const defaultResolver: Resolver = async (hostname) => {

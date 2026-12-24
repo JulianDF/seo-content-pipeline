@@ -9,7 +9,9 @@ import { reachedLimit } from "./usage-limit.js";
  */
 export const PAID_JOB_ROUTES: readonly { method: string; url: string }[] = [
   { method: "POST", url: "/api/ideas/generate" },
+  { method: "POST", url: "/api/ideas/:id/accept" },
   { method: "POST", url: "/api/articles" },
+  { method: "POST", url: "/api/posts/:wpPostId/refresh" },
   { method: "POST", url: "/api/articles/:id/rewrite" },
   { method: "POST", url: "/api/articles/:id/retry" },
   { method: "POST", url: "/api/articles/:id/refresh" },
@@ -20,6 +22,25 @@ export const PAID_JOB_ROUTES: readonly { method: string; url: string }[] = [
   { method: "POST", url: "/api/images/generate" },
   { method: "POST", url: "/api/images/:id/recatalogue" },
   { method: "POST", url: "/api/learning/run" },
+  { method: "POST", url: "/api/signals/rebuild" },
+];
+
+/**
+ * Jobs that cannot do their work without a model. Retrying a job and running a schedule serve
+ * every type, so those routes check the type first: a WordPress sync or push must still start.
+ */
+export const PAID_JOB_TYPES: readonly string[] = [
+  "article.write",
+  "article.rewrite",
+  "ideas.generate",
+  "images.generate",
+  "images.catalogue",
+  "learning.observe",
+  "learning.propose",
+  "playbook.research",
+  "playbook.sources",
+  "signals.rebuild",
+  "voice.distill",
 ];
 
 /**

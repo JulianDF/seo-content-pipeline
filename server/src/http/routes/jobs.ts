@@ -6,8 +6,15 @@ import type { Db } from "../../db/client.js";
 import { getJob, type JobRow, listJobs, requestCancel, retry } from "../../jobs/queue.js";
 import { recordEvent } from "../../lib/events.js";
 import { invalidRequest } from "../../lib/validation.js";
-import { getArticle, hasPersonEdits, WRITE_JOB } from "../../modules/articles/service.js";
-import { MAX_ACTIVE_GENERATIONS } from "../../modules/images/service.js";
+import { PAID_JOB_TYPES, replyIfUsageLimitReached } from "../../llm/limit-guard.js";
+import { lockArticle, PUSH_RUNNING } from "../../modules/articles/edit-lock.js";
+import { hasPersonEdits, WRITE_JOB } from "../../modules/articles/service.js";
+import {
+  assertNotInPush,
+  getImage,
+  MAX_ACTIVE_GENERATIONS,
+  PushRunningError,
+} from "../../modules/images/service.js";
 
 /** Structural type of a Fastify preHandler that sends a reply (401, 403) to reject. */
 // biome-ignore lint/suspicious/noConfusingVoidType: matches the Fastify hook return type
@@ -126,15 +133,28 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): voi
     const job = await findOwned(p.data.id);
     if (!job) return reply.code(404).send({ error: "not_found" });
     if (!canControlJob(req.user?.role, job.type)) return reply.code(403).send(FORBIDDEN);
-    // Writing again replaces what a person changed. Only POST /api/articles/:id/retry can
-    // confirm that, and it keeps the old fields.
-    if (job.type === WRITE_JOB && job.subjectId) {
-      const article = await getArticle(db, job.siteId, job.subjectId);
-      if (article?.status === "failed" && (await hasPersonEdits(db, article))) {
-        return reply.code(409).send({ error: "has_edits" });
-      }
+    if (
+      PAID_JOB_TYPES.includes(job.type) &&
+      (await replyIfUsageLimitReached(db, job.siteId, reply))
+    ) {
+      return reply;
     }
-    const result = await db.transaction(async (tx) => {
+    const retried = db.transaction(async (tx) => {
+      const { subjectId } = job;
+      // Writing again replaces what a person changed. Only POST /api/articles/:id/retry can
+      // confirm that, and it keeps the old fields.
+      if (job.type === WRITE_JOB && subjectId) {
+        const article = await lockArticle(tx, job.siteId, subjectId);
+        if (article?.status === "failed" && (await hasPersonEdits(tx, article))) {
+          return { ok: false as const, reason: "has_edits" as const };
+        }
+      }
+      // The same rule as POST /api/images/:id/recatalogue: a push sends the texts of its images.
+      if (job.type === "images.catalogue" && subjectId) {
+        const exec = { db: tx as unknown as Db };
+        const image = await getImage(exec, job.siteId, subjectId);
+        if (image) await assertNotInPush(exec, tx, job.siteId, image);
+      }
       const r = await retry(
         tx as unknown as Db,
         job.id,
@@ -144,7 +164,15 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): voi
       if (r.ok) await recordJobEvent(tx, "job.retried", r.job, req);
       return r;
     });
+    let result: Awaited<typeof retried>;
+    try {
+      result = await retried;
+    } catch (err) {
+      if (err instanceof PushRunningError) return reply.code(409).send(PUSH_RUNNING);
+      throw err;
+    }
     if (result.ok) return toJobView(result.job);
+    if (result.reason === "has_edits") return reply.code(409).send({ error: "has_edits" });
     if (result.reason === "already_running") {
       return reply.code(409).send({
         error: "already_running",

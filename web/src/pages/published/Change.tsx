@@ -6,7 +6,7 @@ import { confidenceLabel, formatSigned, formatSignedPercent } from "./format.js"
 
 /**
  * A change figure with its confidence. With low confidence the number is not shown as a figure
- * at all: "Too little data" in muted type. Direction is always a sign, an arrow and a word for
+ * at all: "Not enough data" in muted type. Direction is always a sign, an arrow and a word for
  * screen readers, never colour alone.
  */
 export function Change({

@@ -58,7 +58,7 @@ export default function WordPress() {
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : conn.isError ? (
+      ) : conn.isError && !conn.data ? (
         <Banner
           tone="danger"
           title={t("settings.wp.loadFailed")}

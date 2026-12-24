@@ -2,7 +2,7 @@ import { jobStatusSchema } from "@scp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { z } from "zod";
-import { api } from "./client.js";
+import { ApiError, api } from "./client.js";
 import { qk } from "./keys.js";
 
 /*
@@ -54,19 +54,43 @@ export function jobErrorMessage(error: unknown): string | null {
 }
 
 const POLL_MS = 2000;
+const POLL_MAX_MS = 30_000;
+/** Failed loads in a row, per job id, to slow the polling down. */
+const failures = new Map<string, number>();
+
+/** A 4xx answer will not change by asking again. 408 and 429 are passing states. */
+function isFinal(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  return error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
+}
 
 /**
  * Polls GET /api/jobs/:id every 2 seconds while the job is queued or running and stops on a
- * terminal state. The result lives in the query cache, so leaving the page and coming back
- * resumes from the last known state. Pass null for "no job".
+ * terminal state or a 4xx answer. Network and server errors slow it down. A hidden tab does not
+ * poll; showing it again asks at once. The result lives in the query cache, so leaving the page
+ * and coming back resumes from the last known state. Pass null for "no job".
  */
 export function useJob(jobId: string | null | undefined) {
   return useQuery({
     queryKey: qk.jobs.detail(jobId ?? "none"),
     enabled: Boolean(jobId),
-    queryFn: ({ signal }) => api.get(`/api/jobs/${jobId}`, jobViewSchema, { signal }),
-    refetchInterval: (q) => (isTerminal(q.state.data) ? false : POLL_MS),
-    refetchIntervalInBackground: true,
+    queryFn: async ({ signal }) => {
+      const id = jobId ?? "";
+      try {
+        const job = await api.get(`/api/jobs/${id}`, jobViewSchema, { signal });
+        failures.delete(id);
+        return job;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) forgetJob(id);
+        if (!signal.aborted) failures.set(id, (failures.get(id) ?? 0) + 1);
+        throw err;
+      }
+    },
+    refetchInterval: (q) => {
+      if (isTerminal(q.state.data) || isFinal(q.state.error)) return false;
+      return Math.min(POLL_MS * 2 ** (failures.get(jobId ?? "") ?? 0), POLL_MAX_MS);
+    },
+    refetchOnWindowFocus: true,
     staleTime: 0,
   });
 }
@@ -90,6 +114,18 @@ export function useJobActions(jobId: string | null | undefined) {
 }
 
 const STORE_PREFIX = "scp.job.";
+
+/** Removes a job that no longer exists from what pages remember, so it does not come back. */
+function forgetJob(jobId: string): void {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(STORE_PREFIX) && sessionStorage.getItem(key) === jobId)
+        sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Storage unavailable: nothing was remembered there.
+  }
+}
 
 /**
  * Remembers the job a page started under a stable key (for example `draft:<id>:write`) in

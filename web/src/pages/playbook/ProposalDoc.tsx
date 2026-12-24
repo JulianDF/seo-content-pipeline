@@ -1,6 +1,7 @@
 import { Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { useApiErrorToast } from "../../api/errors.js";
+import { useUnsaved } from "../../hooks/useUnsaved.js";
 import { formatDate, t } from "../../i18n/t.js";
 import { Button } from "../../ui/Button.js";
 import { ChipGroup } from "../../ui/ChipGroup.js";
@@ -74,6 +75,7 @@ export function ProposalDoc({
   const rejected = pending.filter((c) => decisions[c.id] === "reject");
   const open = pending.length - accepted.length - rejected.length;
   const anyDecided = accepted.length + rejected.length > 0;
+  useUnsaved(isAdmin && anyDecided);
 
   function setDecision(id: string, d: Decision | null) {
     setDecisions((prev) => {

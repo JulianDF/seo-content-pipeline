@@ -1,6 +1,7 @@
-import type { ProposedChange, Rule } from "@scp/shared/playbook";
+import type { NotEnforcedItem, ProposedChange, Rule } from "@scp/shared/playbook";
 import { z } from "zod";
 import { recordEvent } from "../../lib/events.js";
+import { getSetting } from "../../settings/store.js";
 import { notify } from "../notifications/service.js";
 import { BOOTSTRAP_RESAMPLES, EXPERIMENT_MIN_GROUP_SIZE } from "../performance/constants.js";
 import {
@@ -35,7 +36,13 @@ const PERFORMANCE_RULE_KEY = "length-from-performance";
 export const DIMENSIONS = ["length_band", "intent", "playbook_version"] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 
-export type GroupStat = { value: string; n: number; median_clicks: number };
+export type GroupStat = {
+  value: string;
+  n: number;
+  median_clicks: number;
+  /** Articles that never appeared in Google and count with zero clicks. */
+  never_appeared: number;
+};
 export type Finding = {
   dimension: Dimension;
   /** Confidence level of the interval, in percent, after the Bonferroni adjustment. */
@@ -48,7 +55,7 @@ export type Finding = {
 };
 
 export type Analysis = {
-  /** Articles with a complete days 1 to 28 window. */
+  /** New articles old enough to be compared, those that never appeared in Google included. */
   articles: number;
   groups: Record<Dimension, GroupStat[]>;
   /**
@@ -77,12 +84,12 @@ function dimensionValue(
 }
 
 /**
- * Compares groups by median clicks in days 1 to 28 after the first impression, using only
- * articles whose window is complete. Pure, so the thresholds can be tested directly.
+ * Compares groups by median clicks in days 1 to 28 after the first impression, using all new
+ * articles that are old enough (see `ArticleOutcome.comparable`). Pure, so the thresholds can be tested directly.
  */
 export function analyzeOutcomes(outcomes: readonly ArticleOutcome[]): Analysis {
   // Refreshes of old posts have a different history from new articles and are not comparable.
-  const usable = outcomes.filter((o) => o.kind === "new" && o.window_28_complete);
+  const usable = outcomes.filter((o) => o.kind === "new" && o.comparable);
   // Length bands are terciles of the word counts of these same articles.
   const bands = lengthBands(
     usable.map((o) => ({ id: o.article_id, words: o.attributes.word_count })),
@@ -92,14 +99,21 @@ export function analyzeOutcomes(outcomes: readonly ArticleOutcome[]): Analysis {
   const values = {} as Record<Dimension, Map<string, number[]>>;
   for (const d of DIMENSIONS) {
     const by = new Map<string, number[]>();
+    const never = new Map<string, number>();
     for (const o of usable) {
       const v = dimensionValue(o, d, bands.byId);
       if (v === null) continue;
       by.set(v, [...(by.get(v) ?? []), o.clicks_28]);
+      if (o.never_appeared) never.set(v, (never.get(v) ?? 0) + 1);
     }
     values[d] = by;
     groups[d] = [...by.entries()]
-      .map(([value, xs]) => ({ value, n: xs.length, median_clicks: median(xs) }))
+      .map(([value, xs]) => ({
+        value,
+        n: xs.length,
+        median_clicks: median(xs),
+        never_appeared: never.get(value) ?? 0,
+      }))
       .sort((a, b) => b.n - a.n || a.value.localeCompare(b.value));
     eligible[d] = groups[d].filter((s) => s.n >= MIN_GROUP).map((s) => s.value);
   }
@@ -169,8 +183,11 @@ const CONFOUNDERS =
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
+const sizeText = (g: GroupStat) =>
+  `${plural(g.n, "article")}${g.never_appeared > 0 ? `, ${g.never_appeared} never shown in Google` : ""}`;
+
 function findingText(f: Finding, comparisons: number): string {
-  return `Median clicks in days 1 to 28 after the first impression: ${f.dimension} "${f.better.value}" ${r1(f.better.median_clicks)} (${plural(f.better.n, "article")}) against "${f.worse.value}" ${r1(f.worse.median_clicks)} (${plural(f.worse.n, "article")}). Difference of medians ${r1(f.diff)}, ${f.level}% bootstrap interval ${r1(f.low)} to ${r1(f.high)}, widened (Bonferroni) for the ${plural(comparisons, "comparison")} made in this run.`;
+  return `Median clicks in days 1 to 28 after the first impression: ${f.dimension} "${f.better.value}" ${r1(f.better.median_clicks)} (${sizeText(f.better)}) against "${f.worse.value}" ${r1(f.worse.median_clicks)} (${sizeText(f.worse)}). Difference of medians ${r1(f.diff)}, ${f.level}% bootstrap interval ${r1(f.low)} to ${r1(f.high)}, widened (Bonferroni) for the ${plural(comparisons, "comparison")} made in this run.`;
 }
 
 const THIRD_OF_LENGTH: Record<LengthBand, string> = {
@@ -179,37 +196,57 @@ const THIRD_OF_LENGTH: Record<LengthBand, string> = {
   long: "the longest third",
 };
 
+/** The band an existing length rule names, read from its text. Null when a person rewrote it. */
+function bandInRule(rule: Rule): LengthBand | null {
+  const bands = Object.keys(THIRD_OF_LENGTH) as LengthBand[];
+  return bands.find((b) => rule.body.includes(THIRD_OF_LENGTH[b])) ?? null;
+}
+
 /**
- * Turns a length finding into one proposed change; other dimensions are reported only. The rule
- * is a neutral statement of what the site's data shows, to be approved by a person.
+ * The item of the playbook's "not enforced" list that calls word counts unsupported, or null.
+ * The items are plain text, so the claim is matched by its words.
+ */
+export function wordCountsNotEnforced(items: readonly NotEnforcedItem[]): string | null {
+  return items.find((i) => /word counts?|article length/i.test(i.claim))?.claim ?? null;
+}
+
+export type LengthDecision =
+  | { change: ProposedChange; summary: string }
+  /** Why nothing is proposed. */
+  | { change: null; reason: string };
+
+/**
+ * Turns the length comparison into at most one proposed change; other dimensions are reported
+ * only. A person decides.
+ * - A clear winner becomes a neutral statement of what the site's data shows, unless the playbook
+ *   lists word counts as not enforced.
+ * - An existing rule is changed only when another third wins. A shift of the cut points or the
+ *   article count is not a new finding.
+ * - An existing rule is proposed for retirement when the groups are large enough to compare and
+ *   the difference it rests on is not found any more.
  */
 export function lengthChange(
   analysis: Analysis,
   rules: readonly Rule[],
-): { change: ProposedChange; finding: Finding } | null {
+  notEnforced: readonly NotEnforcedItem[],
+): LengthDecision {
+  const none = (reason: string) => ({ change: null, reason });
   const cuts = analysis.length_cuts;
-  if (!cuts) return null;
+  const eligible = analysis.eligible.length_band;
+  if (!cuts || eligible.length < 2) {
+    return none("There are not enough articles of different lengths to compare.");
+  }
   const length = analysis.findings.filter((f) => f.dimension === "length_band");
   // The winning band must beat every other band that was compared (all eligible bands), with
   // the adjusted interval, and lose to none.
-  const eligible = analysis.eligible.length_band;
-  const winner = length.find(
-    (f) =>
-      isLengthBand(f.better.value) &&
-      eligible
-        .filter((v) => v !== f.better.value)
-        .every((v) => length.some((g) => g.better.value === f.better.value && g.worse.value === v)),
+  const winner = length.find((f) =>
+    eligible
+      .filter((v) => v !== f.better.value)
+      .every((v) => length.some((g) => g.better.value === f.better.value && g.worse.value === v)),
   );
-  if (!winner || !isLengthBand(winner.better.value)) return null;
-  const band = winner.better.value;
-  const words = describeBand(band, cuts);
-  const small = Math.min(winner.better.n, winner.worse.n) < SMALL_SAMPLE;
-  const rationale = `${length
-    .filter((f) => f.better.value === winner.better.value)
-    .map((f) => findingText(f, analysis.comparisons))
-    .join(
-      " ",
-    )} ${CONFOUNDERS}${small ? " The groups are small, so treat this as a lead, not a proven effect." : ""} ${plural(analysis.comparisons, "comparison")} were made in this run across all dimensions, so each interval is widened to the ${winner.level}% level. Comparisons with intervals that include zero are not reported as findings (${analysis.inconclusive} such comparisons). The length bands are thirds of this site's own articles: short is under ${cuts.medium_from.toLocaleString("en-US")} words, long is ${cuts.long_from.toLocaleString("en-US")} words or more.`;
+  const band = winner && isLengthBand(winner.better.value) ? winner.better.value : null;
+  const existing = rules.find((r) => r.key === PERFORMANCE_RULE_KEY);
+  const unsupported = wordCountsNotEnforced(notEnforced);
   const evidence = {
     kind: "performance",
     metric: "clicks_28",
@@ -219,21 +256,57 @@ export function lengthChange(
     groups: analysis.groups.length_band,
     findings: length,
   };
-  const existing = rules.find((r) => r.key === PERFORMANCE_RULE_KEY);
+  const groupsText = analysis.groups.length_band
+    .map((g) => `"${g.value}" ${r1(g.median_clicks)} (${sizeText(g)})`)
+    .join(", ");
+  const ruleBand = existing ? bandInRule(existing) : null;
+  const gone = !band || (ruleBand !== null && ruleBand !== band);
+
+  if (existing && gone && (!band || unsupported)) {
+    return {
+      change: {
+        action: "retire",
+        key: existing.key,
+        rationale: `This rule rests on a difference in clicks between articles of different length. The latest comparison of ${plural(analysis.articles, "article")} no longer finds that one length does better than every other. Median clicks in days 1 to 28 after the first impression: ${groupsText}.`,
+        evidence,
+      },
+      summary: "The site's data no longer supports the rule about article length.",
+    };
+  }
+  if (!winner || !band) {
+    return none("No length did better than every other length it was compared with.");
+  }
+  if (existing && !gone) {
+    return none("The playbook already has a rule with this finding about length.");
+  }
+  if (unsupported) {
+    return none(
+      `The playbook lists "${unsupported}" under what is not enforced, so no rule about article length is proposed.`,
+    );
+  }
+  const words = describeBand(band, cuts);
+  const small = Math.min(winner.better.n, winner.worse.n) < SMALL_SAMPLE;
+  const rationale = `${length
+    .filter((f) => f.better.value === band)
+    .map((f) => findingText(f, analysis.comparisons))
+    .join(
+      " ",
+    )} ${CONFOUNDERS}${small ? " The groups are small, so treat this as a lead, not a proven effect." : ""} ${plural(analysis.comparisons, "comparison")} were made in this run across all dimensions, so each interval is widened to the ${winner.level}% level. Comparisons with intervals that include zero are not reported as findings (${analysis.inconclusive} such comparisons). The length bands are thirds of this site's own articles: short is under ${cuts.medium_from.toLocaleString("en-US")} words, long is ${cuts.long_from.toLocaleString("en-US")} words or more.`;
   const body = `On this site, articles of ${words} (${THIRD_OF_LENGTH[band]} by length) had a higher median number of clicks in days 1 to 28 after their first impression than the other articles, across ${plural(analysis.articles, "article")}. This is a correlation from the site's own data, not a controlled test.`;
   const why =
     "Measured on this site's own search performance data (observational, not an experiment).";
+  const summary = findingText(winner, analysis.comparisons);
   if (existing) {
-    if (existing.body === body) return null;
     return {
       change: {
         action: "modify",
         key: existing.key,
-        set: { body, why, set_aside_when: "" },
+        // Length is decided in the brief, so the planner acts on it, not the writer.
+        set: { body, why, set_aside_when: "", acted_by: "planner" },
         rationale,
         evidence,
       },
-      finding: winner,
+      summary,
     };
   }
   return {
@@ -248,11 +321,12 @@ export function lengthChange(
         set_aside_when: "",
         evidence_level: "site_data",
         category: "depth",
+        acted_by: "planner",
       },
       rationale,
       evidence,
     },
-    finding: winner,
+    summary,
   };
 }
 
@@ -268,12 +342,12 @@ export async function performanceStatus(
   if (eligible.length > 0) {
     return {
       enough_data: true,
-      message: `Enough to compare ${eligible.join(", ")}: ${plural(analysis.articles, "article")} with a complete 28-day window. A difference is only reported when its interval, widened for the number of comparisons, excludes zero.`,
+      message: `Enough to compare ${eligible.join(", ")}: ${plural(analysis.articles, "article")} old enough to compare. A difference is only reported when its interval, widened for the number of comparisons, excludes zero.`,
     };
   }
   return {
     enough_data: false,
-    message: `Not enough data yet: ${plural(analysis.articles, "article")} with a complete 28-day window. Comparing two groups needs at least ${MIN_GROUP} articles in each.`,
+    message: `Not enough data yet: ${plural(analysis.articles, "article")} old enough to compare. Comparing two groups needs at least ${MIN_GROUP} articles in each.`,
   };
 }
 
@@ -300,7 +374,7 @@ export async function runPerformance(
     return data;
   };
   const outcomes = await getArticleOutcomes(db, siteId, job.now ? { now: job.now } : {});
-  if (outcomes.length === 0 || outcomes.every((o) => o.first_impression_date === null)) {
+  if (outcomes.every((o) => o.first_impression_date === null && !o.never_appeared)) {
     return finish({
       proposal_id: null,
       skipped: "no_performance_data",
@@ -318,41 +392,41 @@ export async function runPerformance(
   if (!comparable) {
     return finish({
       proposal_id: null,
-      reason: `Not enough data yet: ${plural(analysis.articles, "article")} with a complete 28-day window; comparing two groups needs at least ${MIN_GROUP} articles in each.`,
-      group_sizes: sizes,
-    });
-  }
-  if (analysis.findings.length === 0) {
-    return finish({
-      proposal_id: null,
-      reason: `Groups were compared (${analysis.inconclusive}), but no difference has an interval (widened for ${plural(analysis.comparisons, "comparison")}) that excludes zero.`,
+      reason: `Not enough data yet: ${plural(analysis.articles, "article")} old enough to compare; comparing two groups needs at least ${MIN_GROUP} articles in each.`,
       group_sizes: sizes,
     });
   }
   const rules = await getActiveRules(db, siteId);
-  const proposed = lengthChange(analysis, rules);
+  const proposed = lengthChange(
+    analysis,
+    rules,
+    await getSetting(db, siteId, "playbook_not_enforced"),
+  );
   const reported = analysis.findings.map((f) => findingText(f, analysis.comparisons));
-  if (!proposed) {
+  if (proposed.change === null) {
     return finish({
       proposal_id: null,
       reason:
-        "Differences were found, but none maps to a playbook rule (only length is turned into a rule change). They are listed here for a person to read.",
+        reported.length === 0
+          ? `Groups were compared (${analysis.inconclusive}), but no difference has an interval (widened for ${plural(analysis.comparisons, "comparison")}) that excludes zero.`
+          : `Differences were found, but none leads to a change of the playbook. ${proposed.reason} The differences are listed here for a person to read.`,
       findings: reported,
       group_sizes: sizes,
     });
   }
-  const key = changeKeyOf(proposed.change);
+  const { change } = proposed;
+  const key = changeKeyOf(change);
   const skippedRejected = rejectionBlock(
     key,
-    proposed.change.action,
-    proposed.change.evidence,
+    change.action,
+    change.evidence,
     await listRejectedChanges(db, siteId, job.now ?? new Date()),
   );
   if (skippedRejected) {
     return finish({
       proposal_id: null,
       reason: `Not proposed again: ${skippedRejected}.`,
-      skipped_rejected: [{ key, action: proposed.change.action, reason: skippedRejected }],
+      skipped_rejected: [{ key, action: change.action, reason: skippedRejected }],
       findings: reported,
     });
   }
@@ -366,12 +440,9 @@ export async function runPerformance(
   const proposalId = await job.step("create_proposal", async () => {
     const p = await createProposal(db, siteId, {
       source: "performance",
-      summary: `Search performance: ${findingText(proposed.finding, analysis.comparisons)}`.slice(
-        0,
-        4000,
-      ),
+      summary: `Search performance: ${proposed.summary}`.slice(0, 4000),
       jobId,
-      changes: [proposed.change],
+      changes: [change],
     });
     await notify(db, {
       siteId,

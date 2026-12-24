@@ -8,6 +8,8 @@
  * "WordPress connector" in AGENTS.md.
  */
 
+import { elementsNamed, parsePage } from "../../lib/html-parse.js";
+
 export type WordPressErrorCode =
   | "invalid_url"
   | "network"
@@ -602,11 +604,13 @@ export class WordPressClient {
         await readCapped(res, 200_000, "The home page", true).catch(() => null)
       )?.toString("utf8");
       if (!html) return null;
-      const m =
-        /<meta[^>]+name=["']generator["'][^>]+content=["']WordPress\s+([\d.]+[^"']*)["']/i.exec(
-          html,
-        );
-      return m?.[1] ?? null;
+      const page = parsePage(html);
+      for (const meta of page ? elementsNamed(page, ["meta"]) : []) {
+        if (meta.attribs.name?.toLowerCase() !== "generator") continue;
+        const version = /^WordPress\s+([\d.][^"']*)/i.exec(meta.attribs.content ?? "")?.[1];
+        if (version) return version;
+      }
+      return null;
     } catch {
       return null;
     }

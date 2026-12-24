@@ -1,6 +1,5 @@
 import { documentInputSchema, siteProfileSchema } from "@scp/shared/site-profile";
 import { and, count, desc, eq } from "drizzle-orm";
-import mammoth from "mammoth";
 import { z } from "zod";
 import { documents, signalSources, wpPosts } from "../../db/schema.js";
 import { describeConnection } from "../../lib/connections.js";
@@ -9,14 +8,13 @@ import { recordEvent } from "../../lib/events.js";
 import { roleUsable } from "../../lib/roles.js";
 import { readUpload, UploadError } from "../../lib/upload.js";
 import { invalidRequest } from "../../lib/validation.js";
-import { checkZipSize, ZipLimitError } from "../../lib/zip.js";
 import { usageLimitStatus } from "../../llm/usage-limit.js";
 import { getSetting } from "../../settings/store.js";
 import { countPendingProposals } from "../playbook/store.js";
 import type { AppModule } from "../types.js";
+import { checkSize, DocumentTextError, fileToText, MAX_TEXT_BYTES } from "./document-text.js";
 import { getSiteProfile, saveSiteProfile, textDirection } from "./profile.js";
 
-const MAX_TEXT_BYTES = 500 * 1024;
 const idParams = z.object({ id: z.uuid() });
 const updateBody = z
   .object({
@@ -29,45 +27,6 @@ const uploadFields = z.object({
   kind: documentInputSchema.shape.kind,
   title: z.string().trim().min(1).max(200).optional(),
 });
-
-class DocumentTextError extends Error {
-  constructor(
-    readonly statusCode: 400 | 413,
-    readonly code: string,
-    readonly detail?: string,
-  ) {
-    super(code);
-  }
-}
-
-function checkSize(text: string): string {
-  if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) {
-    throw new DocumentTextError(413, "document_too_large");
-  }
-  return text;
-}
-
-async function fileToText(filename: string, buffer: Buffer): Promise<string> {
-  const ext = filename.toLowerCase().split(".").pop() ?? "";
-  if (ext === "txt" || ext === "md") {
-    return checkSize(buffer.toString("utf8").replace(/^\uFEFF/, ""));
-  }
-  if (ext === "docx") {
-    try {
-      checkZipSize(buffer);
-    } catch (err) {
-      if (err instanceof ZipLimitError) {
-        throw new DocumentTextError(400, "unreadable_document", err.message);
-      }
-      throw err;
-    }
-    const res = await mammoth.extractRawText({ buffer }).catch(() => {
-      throw new DocumentTextError(400, "unreadable_document");
-    });
-    return checkSize(res.value);
-  }
-  throw new DocumentTextError(400, "unsupported_file_type");
-}
 
 function meta(r: typeof documents.$inferSelect) {
   return {

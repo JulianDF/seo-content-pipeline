@@ -49,7 +49,8 @@ export function usePush(detail: ArticleDetail): PushWatch {
   const [startedId, setStartedId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [looking, setLooking] = useState(false);
-  const [dismissed, setDismissed] = useState<string | null>(null);
+  // Remembered, so the message does not come back when the draft is opened again.
+  const [dismissed, setDismissed] = useTrackedJob(`draft:${articleId}:push-dismissed`);
   const [dialogOpen, setDialogOpen] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -122,7 +123,7 @@ export function usePush(detail: ArticleDetail): PushWatch {
       setDismissed(null);
       setDialogOpen(true);
     },
-    [setJobId],
+    [setJobId, setDismissed],
   );
 
   const lookingRef = useRef(false);

@@ -74,7 +74,7 @@ export function Prices() {
         <SectionLoading>
           <Skeleton lines={3} />
         </SectionLoading>
-      ) : pricing.isError ? (
+      ) : pricing.isError && !pricing.data ? (
         <Banner
           tone="danger"
           title={t("settings.prices.loadFailed")}
@@ -87,12 +87,7 @@ export function Prices() {
           {describeError(pricing.error)}
         </Banner>
       ) : (
-        <PriceForm
-          key={`${JSON.stringify(pricing.data.value)}|${unpriced.join(",")}`}
-          initial={pricing.data.value}
-          modelIds={modelIds}
-          unpriced={unpriced}
-        />
+        <PriceForm initial={pricing.data.value} modelIds={modelIds} unpriced={unpriced} />
       )}
     </Group>
   );
@@ -111,7 +106,7 @@ function PriceForm({
   const toast = useToast();
   const { run, pending } = useAction();
   // A row for every model that was called this month and has no price yet, ready to fill in.
-  const [rows, setRows] = useState<Row[]>(() => {
+  const stored = (): Row[] => {
     const base = toRows(initial);
     const extra = unpriced
       .filter((m) => !(m in initial))
@@ -124,8 +119,11 @@ function PriceForm({
         search: "",
       }));
     return [...base, ...extra];
-  });
-  const [next, setNext] = useState(rows.length);
+  };
+  // Null until something is changed, so the rows follow what is stored.
+  const [edited, setEdited] = useState<Row[] | null>(null);
+  const rows = edited ?? stored();
+  const setRows = (change: (rows: Row[]) => Row[]) => setEdited((cur) => change(cur ?? stored()));
   const [showErrors, setShowErrors] = useState(false);
 
   const awaiting = (r: Row) =>
@@ -175,6 +173,8 @@ function PriceForm({
       { title: t("settings.prices.saveFailed") },
     );
     if (res.ok) {
+      qc.setQueryData(qk.settings.item("pricing"), res.value);
+      setEdited(null);
       toast.show({ tone: "success", title: t("settings.prices.saved") });
       void qc.invalidateQueries({ queryKey: qk.settings.all() });
     }
@@ -265,9 +265,15 @@ function PriceForm({
           onClick={() => {
             setRows((rs) => [
               ...rs,
-              { id: next, model: "", input: "", output: "", cached: "", search: "" },
+              {
+                id: Math.max(-1, ...rs.map((r) => r.id)) + 1,
+                model: "",
+                input: "",
+                output: "",
+                cached: "",
+                search: "",
+              },
             ]);
-            setNext((n) => n + 1);
           }}
         >
           {t("settings.prices.add")}

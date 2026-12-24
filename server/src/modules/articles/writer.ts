@@ -25,19 +25,7 @@ import {
 } from "../../lib/html.js";
 import { isOwnLink, ownHostsOf } from "../../lib/own-links.js";
 import { roleCanSearch, roleUsable } from "../../lib/roles.js";
-import {
-  CapabilityError,
-  LlmError,
-  ModelRefusalError,
-  NotImplementedError,
-  ProviderAuthError,
-  ProviderRequestError,
-  RoleDisabledError,
-  RoleNotConfiguredError,
-  StoredKeyUnreadableError,
-  TruncatedOutputError,
-  UsageLimitError,
-} from "../../llm/errors.js";
+import { TruncatedOutputError, UsageLimitError } from "../../llm/errors.js";
 import type { Citation, Llm } from "../../llm/types.js";
 import { getSetting } from "../../settings/store.js";
 import { generateProposal, setArticleImages, suggestImages } from "../images/service.js";
@@ -52,6 +40,7 @@ import { applyEdits, assessRules, claimsOf, editorOutputSchema } from "./edits.j
 import { chooseExemplars, exemplarTextsOf, NO_EXEMPLARS_WARNING } from "./exemplars.js";
 import { rankPostsByWords } from "./links.js";
 import { measureStoredArticle, renderMeasurements } from "./measure.js";
+import { permanentIfFatal, withMoreRoom } from "./model-errors.js";
 import {
   type ArticleBrief,
   compactRules,
@@ -162,29 +151,6 @@ export function setWriterFetchHooks(hooks: FetchHooks | undefined): void {
 
 // ---- errors ----
 
-const PERMANENT_LLM_ERRORS = [
-  ProviderAuthError,
-  ProviderRequestError,
-  RoleDisabledError,
-  RoleNotConfiguredError,
-  StoredKeyUnreadableError,
-  CapabilityError,
-  ModelRefusalError,
-  NotImplementedError,
-  UsageLimitError,
-];
-
-/** Setup problems and refusals cannot be fixed by a retry, so they end the job at once. */
-function permanentIfFatal(err: unknown): unknown {
-  if (err instanceof UsageLimitError) {
-    return new PermanentJobError(usageLimitMessage(err), err.code);
-  }
-  if (err instanceof LlmError && PERMANENT_LLM_ERRORS.some((c) => err instanceof c)) {
-    return new PermanentJobError(err.message, err.code);
-  }
-  return err;
-}
-
 function abortReason(signal: AbortSignal): string {
   if (!signal.aborted) return "";
   const r = signal.reason as unknown;
@@ -222,6 +188,9 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (err) {
+    if (err instanceof UsageLimitError) {
+      throw new PermanentJobError(usageLimitMessage(err), err.code);
+    }
     throw permanentIfFatal(err);
   }
 }
@@ -836,13 +805,13 @@ async function callEditor(
     editorialReport: report,
   });
   if (!measured) throw new PermanentJobError("The draft is missing.", "draft_missing");
-  return env.llm.generateObject({
-    role: "editor",
+  const request = {
+    role: "editor" as const,
     system: editorSystemPrompt(env.site, env.guidance, env.notEnforced),
     cacheableSystem: true,
     messages: [
       {
-        role: "user",
+        role: "user" as const,
         content: editorUserPrompt({
           article: briefOf(article, env.idea),
           rulesText: compactRules(env.editorRules),
@@ -874,10 +843,12 @@ async function callEditor(
     ],
     schema: editorOutputSchema,
     schemaName: "editor_review",
-    maxOutputTokens: EDITOR_MAX_OUTPUT_TOKENS,
     signal: env.job.signal,
     ...(searches > 0 ? { webSearch: { maxSearches: searches } } : {}),
-  });
+  };
+  return withMoreRoom(EDITOR_MAX_OUTPUT_TOKENS, (maxOutputTokens) =>
+    env.llm.generateObject({ ...request, maxOutputTokens }),
+  );
 }
 
 function metaOf(article: ArticleRow): Record<MetaField, string> {

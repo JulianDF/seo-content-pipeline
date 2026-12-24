@@ -28,7 +28,10 @@ describe("admin bootstrap", () => {
     const first = await t.db.select().from(users).where(eq(users.username, "admin"));
     expect(first).toHaveLength(1);
     expect(first[0]?.role).toBe("admin");
-    expect(await ensureAdminUser(t.db, config)).toEqual({ created: false, passwordUpdated: false });
+    expect(await ensureAdminUser(t.db, config)).toMatchObject({
+      created: false,
+      passwordUpdated: false,
+    });
     const same = await t.db.select().from(users).where(eq(users.username, "admin"));
     expect(same[0]?.passwordHash).toBe(first[0]?.passwordHash);
 
@@ -66,7 +69,10 @@ describe("login, session and logout", () => {
   });
 
   it("marks the cookie Secure for https base URLs", async () => {
-    const { app } = await setupApp(t, { APP_BASE_URL: "https://example.test" });
+    const { app } = await setupApp(t, {
+      APP_BASE_URL: "https://example.test",
+      TRUST_PROXY: "1",
+    });
     const res = await app.inject({
       method: "POST",
       url: "/api/auth/login",
@@ -151,6 +157,10 @@ describe("login, session and logout", () => {
     );
     const failed = (await t.db.select().from(events)).filter((e) => e.type === "auth.login_failed");
     expect(JSON.stringify(failed)).not.toContain("wrong-password");
+    // A password typed into the username field must not end up in the audit log.
+    await login(app, "my-secret-typed-here", "x", "10.9.9.8");
+    const all = await t.db.select().from(events);
+    expect(JSON.stringify(all)).not.toContain("my-secret-typed-here");
     await app.close();
   });
 });

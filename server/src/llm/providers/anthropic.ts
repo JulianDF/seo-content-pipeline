@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Effort } from "@scp/shared";
-import { REQUEST_TIMEOUT_MS, SDK_MAX_RETRIES } from "../defaults.js";
+import { MAX_RESENDS, maxTokensFor, REQUEST_TIMEOUT_MS } from "../defaults.js";
 import {
   LlmAbortedError,
   LlmError,
@@ -27,6 +27,14 @@ import type {
   StopReason,
   Usage,
 } from "../types.js";
+import {
+  estimateUsage,
+  type Failure,
+  httpFailure,
+  neverSent,
+  sendRequest,
+  withDeadline,
+} from "./resend.js";
 import { searchJsonNote } from "./search-json.js";
 
 /** The slice of the Anthropic SDK client the adapter uses. Injectable for tests. */
@@ -43,40 +51,21 @@ export const defaultAnthropicClientFactory: AnthropicClientFactory = (apiKey) =>
   const client = new Anthropic({
     apiKey,
     timeout: REQUEST_TIMEOUT_MS,
-    maxRetries: SDK_MAX_RETRIES,
+    // `sendRequest` sends again, so that every sending that may be billed is recorded.
+    maxRetries: 0,
   });
   return {
-    createMessage: (body, opts) => client.messages.create(body, { signal: opts.signal }),
-    listModels: (opts) => client.models.list({ limit: 100 }, { signal: opts.signal }),
+    // Streamed, because an answer can take longer than a connection may stay silent.
+    createMessage: (body, opts) =>
+      withDeadline(
+        opts.signal,
+        () => new Anthropic.APIConnectionTimeoutError(),
+        (signal) => client.messages.stream(body, { signal }).finalMessage(),
+      ),
+    listModels: (opts) =>
+      client.models.list({ limit: 100 }, { signal: opts.signal, maxRetries: MAX_RESENDS }),
   };
 };
-
-/**
- * Callers give `maxOutputTokens` as a budget for the visible answer. Current Claude models think
- * by default, and on the Messages API `max_tokens` covers thinking plus text, so a budget sized
- * for the text alone stops with `max_tokens` before the answer is complete (seen live: an
- * 800-word draft cut off at 4,000 and again at 8,000 tokens).
- *
- * The role's effort (`output_config.effort`, documented as the control for thinking depth) sets
- * how much the model thinks, and the adapter adds an allowance for it on top of the visible
- * budget. The allowance is a ceiling for `max_tokens`, not a thinking budget: effort is soft
- * guidance and the model may use less.
- */
-export const THINKING_HEADROOM_TOKENS: Record<Effort, number> = {
-  low: 4_000,
-  medium: 8_000,
-  high: 16_000,
-};
-/** Allowance when a call has no effort (a role set up before efforts existed). */
-const DEFAULT_HEADROOM_TOKENS = THINKING_HEADROOM_TOKENS.medium;
-/** Upper bound for `max_tokens` after the allowance, within the output limit of current models. */
-export const MAX_TOKENS_CEILING = 64_000;
-
-/** `max_tokens` for a request whose visible answer may use `answerTokens`. */
-export function maxTokensFor(answerTokens: number, effort?: Effort): number {
-  const headroom = effort ? THINKING_HEADROOM_TOKENS[effort] : DEFAULT_HEADROOM_TOKENS;
-  return Math.min(answerTokens + headroom, Math.max(answerTokens, MAX_TOKENS_CEILING));
-}
 
 /** The `output_config` part that sets the effort, or nothing when the call has none. */
 function effortConfig(effort: Effort | undefined): { effort: Effort } | Record<string, never> {
@@ -87,18 +76,75 @@ function effortConfig(effort: Effort | undefined): { effort: Effort } | Record<s
 const MAX_PAUSE_CONTINUATIONS = 3;
 
 export function createAnthropicAdapter(
-  opts: { clientFactory?: AnthropicClientFactory } = {},
+  opts: { clientFactory?: AnthropicClientFactory; resendDelayMs?: number } = {},
 ): ProviderAdapter {
   const factory = opts.clientFactory ?? defaultAnthropicClientFactory;
 
-  async function call(
+  function call(
     ctx: CallContext,
     body: Anthropic.MessageCreateParamsNonStreaming,
+    searches = 0,
   ): Promise<Anthropic.Message> {
-    try {
-      return await factory(ctx.key).createMessage(body, { signal: ctx.signal });
-    } catch (err) {
-      throw mapAnthropicError(err);
+    return sendRequest(ctx, {
+      send: () => factory(ctx.key).createMessage(body, { signal: ctx.signal }),
+      classify: classifyAnthropicError,
+      estimate: () => estimateUsage(body, body.max_tokens, searches),
+      ...(opts.resendDelayMs !== undefined ? { baseDelayMs: opts.resendDelayMs } : {}),
+    });
+  }
+
+  /**
+   * A call with hosted web search. The API may pause a long turn; the partial assistant turn is
+   * then sent back so that it continues, in the same container when it names one.
+   *
+   * `max_uses` counts per request, so a continued turn could search that often again. Lowering it
+   * is not possible: a change to `tools` within a turn makes its thinking blocks invalid and the
+   * API refuses the request. Once the searches are used up, `tool_choice` stops further ones.
+   */
+  async function searchTurn(
+    ctx: CallContext,
+    base: Anthropic.MessageCreateParamsNonStreaming,
+    maxSearches: number,
+  ): Promise<{ content: Anthropic.ContentBlock[]; stopReason: StopReason; usage: Usage }> {
+    const messages: Anthropic.MessageParam[] = [...base.messages];
+    const tools: Anthropic.ToolUnion[] = [
+      { type: "web_search_20260318", name: "web_search", max_uses: maxSearches },
+    ];
+    const usage: Usage = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, searches: 0 };
+    const content: Anthropic.ContentBlock[] = [];
+    let container: string | undefined;
+    for (let i = 0; ; i++) {
+      const searches = usage.searches ?? 0;
+      let message: Anthropic.Message;
+      try {
+        message = await call(
+          ctx,
+          {
+            ...base,
+            messages,
+            tools,
+            ...(container ? { container } : {}),
+            ...(searches >= maxSearches ? { tool_choice: { type: "none" as const } } : {}),
+          },
+          Math.max(0, maxSearches - searches),
+        );
+      } catch (err) {
+        // The earlier requests of this turn are paid for.
+        if (i > 0 && err instanceof LlmError) {
+          if (err.usage) addUsage(usage, err.usage);
+          err.usage = usage;
+        }
+        throw err;
+      }
+      addUsage(usage, toUsage(message.usage));
+      content.push(...message.content);
+      if (message.stop_reason !== "pause_turn") {
+        return { content, stopReason: toStopReason(message.stop_reason), usage };
+      }
+      // Still paused after the last continuation: the answer is not finished.
+      if (i >= MAX_PAUSE_CONTINUATIONS) return { content, stopReason: "length", usage };
+      messages.push({ role: "assistant", content: message.content });
+      container = message.container?.id ?? container;
     }
   }
 
@@ -138,38 +184,18 @@ export function createAnthropicAdapter(
               : [{ type: "text" as const, text: req.system }]),
             { type: "text" as const, text: jsonNote },
           ];
-    const messages: Anthropic.MessageParam[] = [...body.messages];
-    const tools: Anthropic.ToolUnion[] = [
-      {
-        type: "web_search_20260318",
-        name: "web_search",
-        max_uses: req.webSearch?.maxSearches ?? 1,
-      },
-    ];
-    const usage: Usage = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
-    const content: Anthropic.ContentBlock[] = [];
-    let stopReason: StopReason = "end";
-    let searches = 0;
-    for (let i = 0; ; i++) {
-      const message = await call(ctx, { ...body, system, messages, tools });
-      addUsage(usage, toUsage(message.usage));
-      searches += message.usage.server_tool_use?.web_search_requests ?? 0;
-      content.push(...message.content);
-      stopReason = toStopReason(message.stop_reason);
-      if (message.stop_reason !== "pause_turn") break;
-      if (i >= MAX_PAUSE_CONTINUATIONS) {
-        stopReason = "length";
-        break;
-      }
-      messages.push({ role: "assistant", content: message.content });
-    }
+    const { content, stopReason, usage } = await searchTurn(
+      ctx,
+      { ...body, system },
+      req.webSearch?.maxSearches ?? 1,
+    );
     const lastResult = content.findLastIndex((b) => b.type === "web_search_tool_result");
     const answer = joinText(content.slice(lastResult + 1));
     return {
       text: answer,
       stopReason,
       usage,
-      searchesUsed: searches,
+      searchesUsed: usage.searches ?? 0,
       searchResults: collectCitations(content),
       searchPages: collectSearchPages(content),
       searchQueries: collectSearchQueries(content),
@@ -207,34 +233,17 @@ export function createAnthropicAdapter(
     },
 
     async research(ctx, req: AdapterResearchRequest): Promise<ResearchResult> {
-      const messages: Anthropic.MessageParam[] = [{ role: "user", content: req.query }];
-      const tools: Anthropic.ToolUnion[] = [
-        { type: "web_search_20260318", name: "web_search", max_uses: req.maxSearches },
-      ];
-      const usage: Usage = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
-      const content: Anthropic.ContentBlock[] = [];
-      let stopReason: StopReason = "end";
-      for (let i = 0; ; i++) {
-        const message = await call(ctx, {
+      const { content, stopReason, usage } = await searchTurn(
+        ctx,
+        {
           model: ctx.model,
           max_tokens: maxTokensFor(req.maxOutputTokens, ctx.effort),
           ...(ctx.effort ? { output_config: effortConfig(ctx.effort) } : {}),
-          messages,
-          tools,
+          messages: [{ role: "user", content: req.query }],
           ...(req.system !== undefined ? { system: req.system } : {}),
-        });
-        addUsage(usage, toUsage(message.usage));
-        content.push(...message.content);
-        stopReason = toStopReason(message.stop_reason);
-        if (message.stop_reason !== "pause_turn") break;
-        if (i >= MAX_PAUSE_CONTINUATIONS) {
-          // Still paused after the last continuation: the answer is not finished.
-          stopReason = "length";
-          break;
-        }
-        // Server tool turn paused: send the partial assistant turn back so it can continue.
-        messages.push({ role: "assistant", content: message.content });
-      }
+        },
+        req.maxSearches,
+      );
       return { text: joinText(content), citations: collectCitations(content), usage, stopReason };
     },
 
@@ -362,11 +371,14 @@ function toUsage(u: Anthropic.Usage): Usage {
     outputTokens: u.output_tokens,
     cachedInputTokens: cacheRead,
     cacheWriteTokens: cacheWrite,
+    ...(u.server_tool_use ? { searches: u.server_tool_use.web_search_requests } : {}),
     ...(u.output_tokens_details ? { thinkingTokens: u.output_tokens_details.thinking_tokens } : {}),
   };
 }
 
 function addUsage(total: Usage, u: Usage): void {
+  total.largestInputTokens = Math.max(total.largestInputTokens ?? 0, u.inputTokens ?? 0);
+  total.searches = (total.searches ?? 0) + (u.searches ?? 0);
   total.inputTokens = (total.inputTokens ?? 0) + (u.inputTokens ?? 0);
   total.outputTokens = (total.outputTokens ?? 0) + (u.outputTokens ?? 0);
   total.cachedInputTokens = (total.cachedInputTokens ?? 0) + (u.cachedInputTokens ?? 0);
@@ -447,7 +459,29 @@ export function mapAnthropicError(err: unknown): LlmError {
   if (err instanceof Anthropic.InternalServerError) {
     return new ProviderUnavailableError(provider, "server");
   }
-  if (err instanceof Anthropic.APIError) return new ProviderRequestError(provider, err.status);
+  if (err instanceof Anthropic.APIError) {
+    // An error event inside a stream has no HTTP status.
+    return err.status === undefined
+      ? new ProviderUnavailableError(provider, "server")
+      : new ProviderRequestError(provider, err.status);
+  }
   if (err instanceof Error && err.name === "AbortError") return new LlmAbortedError();
+  // The stream ended before the answer was complete.
+  if (err instanceof Anthropic.AnthropicError) {
+    return new ProviderUnavailableError(provider, "connection");
+  }
   return new ProviderRequestError(provider, undefined);
+}
+
+function classifyAnthropicError(err: unknown): Failure {
+  const error = mapAnthropicError(err);
+  if (err instanceof LlmError) return { error, maybeBilled: false, resend: false };
+  if (err instanceof Anthropic.APIError && err.status !== undefined) {
+    return httpFailure(error, err.status, err.headers);
+  }
+  // A timeout is not resent: the provider is probably still working on (and billing) the first.
+  const resend =
+    error instanceof ProviderUnavailableError &&
+    !(err instanceof Anthropic.APIConnectionTimeoutError);
+  return { error, maybeBilled: !neverSent(err), resend };
 }

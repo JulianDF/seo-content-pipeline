@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { PageDayRow } from "../../connectors/search-console/client.js";
+import { type PageDayRow, SearchConsoleError } from "../../connectors/search-console/client.js";
 import type { Db } from "../../db/client.js";
 import { searchMetrics, searchQueries, wpPosts } from "../../db/schema.js";
 import type { JobContext } from "../../jobs/runner.js";
@@ -23,6 +23,14 @@ import {
   setQueryWindow,
   windowsEndingAt,
 } from "./service.js";
+import {
+  formerAddresses,
+  getDataProperty,
+  propertyChanged,
+  setDataProperty,
+  switchDataProperty,
+  writeForProperty,
+} from "./stored-data.js";
 import { buildPostIndex, matchPostId, type PostIndex } from "./urls.js";
 
 export { SYNC_JOB };
@@ -43,18 +51,23 @@ const byClicks = (a: QueryRow, b: QueryRow) =>
   b.impressions - a.impressions ||
   (a.query < b.query ? -1 : a.query > b.query ? 1 : 0);
 
+/** Posts by every address they have or had. A current address wins over a former one. */
 async function loadPostIndex(db: Db, siteId: string): Promise<PostIndex> {
   const posts = await db
     .select({ id: wpPosts.id, url: wpPosts.url })
     .from(wpPosts)
     .where(eq(wpPosts.siteId, siteId));
-  return buildPostIndex(posts);
+  return new Map([...(await formerAddresses(db, siteId)), ...buildPostIndex(posts)]);
 }
 
-/** Upserts one batch of (page, date) rows. A row pulled again overwrites the stored numbers. */
+/**
+ * Upserts one batch of (page, date) rows. A row pulled again overwrites the stored numbers and
+ * keeps its post, so a full sync after an address change does not cut off the post's history.
+ */
 async function upsertMetrics(
   db: Db,
   siteId: string,
+  property: string,
   rows: readonly PageDayRow[],
   index: PostIndex,
 ): Promise<{ rows: number; matched: number }> {
@@ -74,19 +87,21 @@ async function upsertMetrics(
         position: r.position,
       };
     });
-    await db
-      .insert(searchMetrics)
-      .values(values)
-      .onConflictDoUpdate({
-        target: [searchMetrics.siteId, searchMetrics.pageUrl, searchMetrics.date],
-        set: {
-          wpPostId: sql`excluded.wp_post_id`,
-          clicks: sql`excluded.clicks`,
-          impressions: sql`excluded.impressions`,
-          ctr: sql`excluded.ctr`,
-          position: sql`excluded.position`,
-        },
-      });
+    await writeForProperty(db, siteId, property, (tx) =>
+      tx
+        .insert(searchMetrics)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [searchMetrics.siteId, searchMetrics.pageUrl, searchMetrics.date],
+          set: {
+            wpPostId: sql`coalesce(${searchMetrics.wpPostId}, excluded.wp_post_id)`,
+            clicks: sql`excluded.clicks`,
+            impressions: sql`excluded.impressions`,
+            ctr: sql`excluded.ctr`,
+            position: sql`excluded.position`,
+          },
+        }),
+    );
   }
   return { rows: rows.length, matched };
 }
@@ -123,6 +138,22 @@ export async function runSync(
   const { siteId, db } = job;
   const client = await getSearchConsoleClient(ctx, siteId);
   if (!client) return { skipped: "not_connected" };
+  const { property } = client;
+
+  // Rows of another property are removed only once the new one can be read, and then all of its
+  // history is pulled, because nothing is stored any more.
+  const planned = job.job.steps?.find((s) => s.name === "plan")?.detail as
+    | { property?: string }
+    | undefined;
+  if (planned?.property !== undefined && planned.property !== property) throw propertyChanged();
+  const stored = await getDataProperty(db, siteId, property);
+  if (stored !== null && stored !== property) {
+    const test = await client.testConnection();
+    if (!test.ok) throw new SearchConsoleError(test.code, test.error);
+    await switchDataProperty(db, siteId, property);
+  } else {
+    await setDataProperty(db, siteId, property);
+  }
 
   const plan = await job.step("plan", async () => {
     const newest = await getDataEnd(db, siteId);
@@ -138,7 +169,7 @@ export async function runSync(
     // biome-ignore lint/complexity/useMathMinMax: strings, not numbers
     const incrementalStart = afterGap < recent ? afterGap : recent;
     const start = full || incrementalStart < backfillStart ? backfillStart : incrementalStart;
-    return { full, today, start };
+    return { full, today, start, property };
   });
 
   const index = await loadPostIndex(db, siteId);
@@ -153,7 +184,7 @@ export async function runSync(
         { startDate: b.start, endDate: b.end },
         job.signal,
       )) {
-        const u = await upsertMetrics(db, siteId, batch, index);
+        const u = await upsertMetrics(db, siteId, property, batch, index);
         total += u.rows;
         hit += u.matched;
       }
@@ -216,7 +247,7 @@ export async function runSync(
           list.sort(byClicks);
           keep.push(...list.slice(0, TOP_QUERIES_PER_PAGE));
         }
-        await db.transaction(async (tx) => {
+        await writeForProperty(db, siteId, property, async (tx) => {
           await tx
             .delete(searchQueries)
             .where(

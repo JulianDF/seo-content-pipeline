@@ -695,4 +695,17 @@ describe("image upload that half succeeded", () => {
       title: "A blue square",
     });
   });
+
+  it("uses a file that another account uploaded and this one may not change", async () => {
+    const img = await image();
+    const a = await article();
+    await feature(a.id, img.id);
+    siteA.failNext(1, 500, /POST \/wp\/v2\/media\/\d+$/);
+    expect((await push(a.id)).status).toBe("queued");
+    siteA.failNext(1, 403, /POST \/wp\/v2\/media\/\d+$/);
+    await runAll();
+    expect((await reload(a.id)).status).toBe("pushed");
+    expect(siteA.media.size).toBe(1);
+    expect((await warningsOf(a.id)).join()).toContain("may not change its title and alt text");
+  });
 });

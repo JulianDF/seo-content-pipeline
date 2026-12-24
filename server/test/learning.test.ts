@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   articleComments,
   articles,
+  articleVersions,
   events,
   ideas,
   jobs,
@@ -344,6 +345,25 @@ describe("learning.observe", () => {
     const e = await observe(id);
     expect(calls).toHaveLength(1);
     expect(e?.data).toMatchObject({ outcome: "observed" });
+  });
+
+  it("does not show an accepted AI rewrite as something the editor changed", async () => {
+    const id = await makeArticle({
+      final: { ...BASE, "Cleaning tips": "Zinc zinc bullets from the model." },
+      suggestions: [
+        { section: "cleaning-tips", instruction: "Make this shorter", status: "accepted" },
+      ],
+    });
+    await t.db
+      .update(articleVersions)
+      .set({ source: "ai_rewrite" })
+      .where(and(eq(articleVersions.articleId, id), eq(articleVersions.source, "human_edit")));
+    const e = await observe(id);
+    // The instruction is the person's and still teaches something, the wording is not.
+    const text = userText(calls[0] as FakeRequest);
+    expect(text).toContain("Make this shorter");
+    expect(text).not.toContain("bullets from the model");
+    expect(e?.data).toMatchObject({ stats: { changed_share: 0 } });
   });
 
   it("sends only changed sections, wraps all article text, and sanitises the output", async () => {

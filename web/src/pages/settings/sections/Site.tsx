@@ -27,7 +27,7 @@ export default function Site() {
           <SectionLoading>
             <Skeleton lines={6} />
           </SectionLoading>
-        ) : profile.isError ? (
+        ) : profile.isError && !profile.data ? (
           <Banner
             tone="danger"
             title={t("settings.site.loadFailed")}

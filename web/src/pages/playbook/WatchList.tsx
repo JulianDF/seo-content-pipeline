@@ -54,7 +54,7 @@ export function WatchList({ isAdmin }: { isAdmin: boolean }) {
       </div>
     );
   }
-  if (research.isError) {
+  if (research.isError && !research.data) {
     return (
       <Banner
         tone="danger"
@@ -162,7 +162,7 @@ export function WatchList({ isAdmin }: { isAdmin: boolean }) {
               {t("playbook.research.add")}
             </Button>
           </div>
-          <MaxRules key={maxRules} saved={maxRules} />
+          <MaxRules saved={maxRules} />
         </>
       )}
       {editing && (
@@ -193,13 +193,16 @@ function MaxRules({ saved }: { saved: number }) {
   const { saveMaxRules } = useResearchMutations();
   const showError = useApiErrorToast();
   const toast = useToast();
-  const [text, setText] = useState(String(saved));
+  // Null until something is typed, so the box follows what is stored.
+  const [edit, setEdit] = useState<string | null>(null);
+  const text = edit ?? String(saved);
   const value = Number(text);
   const valid = text.trim() !== "" && Number.isInteger(value) && value >= 5 && value <= 200;
 
   async function save() {
     try {
       await saveMaxRules.mutateAsync(value);
+      setEdit(null);
       toast.show({ tone: "success", title: t("playbook.research.saved") });
     } catch (err) {
       showError(err, { title: t("playbook.research.saveFailed") });
@@ -218,7 +221,7 @@ function MaxRules({ saved }: { saved: number }) {
           min={5}
           max={200}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => setEdit(e.target.value)}
         />
       </Field>
       <div className={shared.row}>

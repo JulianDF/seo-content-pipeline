@@ -55,6 +55,7 @@ describe("before a refresh is pushed", () => {
       "The live post has 1 embed, such as a video or a form, that this version does not have.",
     );
     expect(shown).toContain("The live post has 2 links that this version does not have.");
+    expect(shown.some((l) => l.includes("added by your theme or plugins"))).toBe(true);
     expect(shown).toContain("The live post was changed after this refresh was started.");
   });
 

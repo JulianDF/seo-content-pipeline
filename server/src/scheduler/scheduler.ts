@@ -1,15 +1,18 @@
-import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { Logger } from "pino";
 import type { Db } from "../db/client.js";
 import { schedules } from "../db/schema.js";
-import type { EnqueueInput, JobRow } from "../jobs/queue.js";
+import { enqueue, type JobRow } from "../jobs/queue.js";
+import { cleanUpJobs } from "../jobs/retention.js";
 import type { AppModule, ScheduleDefinition } from "../modules/types.js";
 
 export const SCHEDULER_TICK_MS = 30_000;
 /** Smallest interval a user may set. */
 export const MIN_USER_INTERVAL_SECONDS = 3600;
-/** Most schedules claimed in one tick. */
+/** Most schedules started in one tick. */
 const CLAIM_LIMIT = 50;
+/** How often old finished jobs are cleaned up. Also done when the worker starts. */
+const CLEAN_UP_EVERY_MS = 24 * 60 * 60 * 1000;
 /** If enqueueing fails, the schedule is tried again after this many seconds. */
 const RETRY_AFTER_SECONDS = 60;
 
@@ -50,7 +53,11 @@ export async function syncSchedules(
 }
 
 /** Atomically claims due, enabled schedules and moves their next run forward. */
-export async function claimDueSchedules(db: Db, siteId: string): Promise<ScheduleRow[]> {
+export async function claimDueSchedules(
+  db: Db,
+  siteId: string,
+  limit: number = CLAIM_LIMIT,
+): Promise<ScheduleRow[]> {
   const due = db
     .select({ id: schedules.id })
     .from(schedules)
@@ -61,8 +68,8 @@ export async function claimDueSchedules(db: Db, siteId: string): Promise<Schedul
         lte(schedules.nextRunAt, sql`now()`),
       ),
     )
-    .orderBy(schedules.nextRunAt)
-    .limit(CLAIM_LIMIT)
+    .orderBy(asc(schedules.nextRunAt), asc(schedules.id))
+    .limit(limit)
     .for("update", { skipLocked: true });
   return db
     .update(schedules)
@@ -78,19 +85,14 @@ export async function claimDueSchedules(db: Db, siteId: string): Promise<Schedul
 export type TickDeps = {
   db: Db;
   log: Logger;
-  enqueue: (input: EnqueueInput) => Promise<JobRow>;
 };
 
 /**
  * Enqueues the job of one schedule. Scheduled and manual runs of a job type share one subject
  * (the site), so a queued or running job of that type is reused instead of starting a second.
  */
-export async function enqueueSchedule(
-  deps: TickDeps,
-  siteId: string,
-  row: ScheduleRow,
-): Promise<JobRow> {
-  const job = await deps.enqueue({
+export async function enqueueSchedule(db: Db, siteId: string, row: ScheduleRow): Promise<JobRow> {
+  const job = await enqueue(db, {
     siteId,
     type: row.jobType,
     payload: row.payload,
@@ -99,30 +101,40 @@ export async function enqueueSchedule(
     dedupe: true,
     ...(jobTimeouts.has(row.jobType) ? { timeoutSeconds: jobTimeouts.get(row.jobType) } : {}),
   });
-  await deps.db
+  await db
     .update(schedules)
     .set({ lastJobId: job.id, updatedAt: new Date() })
     .where(and(eq(schedules.id, row.id), eq(schedules.siteId, siteId)));
   return job;
 }
 
-/** One scheduler pass. Returns the keys that were enqueued. */
+/**
+ * One scheduler pass. Returns the keys that were enqueued. Each schedule moves forward and gets
+ * its job in one transaction, so a crash in between cannot skip a run.
+ */
 export async function tickSchedules(deps: TickDeps, siteId: string): Promise<string[]> {
-  const claimed = await claimDueSchedules(deps.db, siteId);
   const done: string[] = [];
-  for (const row of claimed) {
+  for (let n = 0; n < CLAIM_LIMIT; n++) {
+    let claimed: ScheduleRow | undefined;
     try {
-      await enqueueSchedule(deps, siteId, row);
-      done.push(row.key);
+      await deps.db.transaction(async (tx) => {
+        const exec = tx as unknown as Db;
+        [claimed] = await claimDueSchedules(exec, siteId, 1);
+        if (claimed) await enqueueSchedule(exec, siteId, claimed);
+      });
+      if (!claimed) break;
+      done.push(claimed.key);
     } catch (err) {
+      // Without a schedule the claim itself failed: the next tick tries again.
+      if (!claimed) throw err;
       deps.log.error(
-        { key: row.key, err: err instanceof Error ? err.name : "error" },
+        { key: claimed.key, err: err instanceof Error ? err.name : "error" },
         "schedule enqueue failed",
       );
       await deps.db
         .update(schedules)
         .set({ nextRunAt: sql`now() + (${RETRY_AFTER_SECONDS} * interval '1 second')` })
-        .where(eq(schedules.id, row.id));
+        .where(and(eq(schedules.id, claimed.id), eq(schedules.siteId, siteId)));
     }
   }
   return done;
@@ -130,7 +142,7 @@ export async function tickSchedules(deps: TickDeps, siteId: string): Promise<str
 
 export type SchedulerHandle = { stop(): void };
 
-/** Runs tickSchedules every `intervalMs` until stopped. A failed tick is logged, not thrown. */
+/** Runs tickSchedules every `intervalMs`, and the job clean-up daily, until stopped. A failed tick is logged, not thrown. */
 export function startScheduler(
   deps: TickDeps,
   getSiteId: () => Promise<string>,
@@ -138,11 +150,18 @@ export function startScheduler(
 ): SchedulerHandle {
   let stopped = false;
   let running = false;
+  let cleanedAt = Number.NEGATIVE_INFINITY;
   const run = async () => {
     if (stopped || running) return;
     running = true;
     try {
-      await tickSchedules(deps, await getSiteId());
+      const siteId = await getSiteId();
+      await tickSchedules(deps, siteId);
+      if (Date.now() - cleanedAt >= CLEAN_UP_EVERY_MS) {
+        // Set first: a clean-up that fails is tried again the next day, not every tick.
+        cleanedAt = Date.now();
+        deps.log.info(await cleanUpJobs(deps.db, siteId), "old jobs cleaned up");
+      }
     } catch (err) {
       deps.log.error({ err: err instanceof Error ? err.name : "error" }, "scheduler tick failed");
     } finally {

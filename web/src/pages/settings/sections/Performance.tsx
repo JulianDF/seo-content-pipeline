@@ -64,7 +64,7 @@ export default function Performance() {
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : conn.isError ? (
+      ) : conn.isError && !conn.data ? (
         <Banner
           tone="danger"
           title={t("settings.perf.loadFailed")}
@@ -78,7 +78,11 @@ export default function Performance() {
         </Banner>
       ) : (
         <>
-          <ConnectionGroup connection={conn.data.connection} admin={admin} />
+          <ConnectionGroup
+            connection={conn.data.connection}
+            dataProperty={conn.data.data_property}
+            admin={admin}
+          />
           {conn.data.connection && <SyncGroup admin={admin} />}
         </>
       )}
@@ -88,9 +92,11 @@ export default function Performance() {
 
 function ConnectionGroup({
   connection,
+  dataProperty,
   admin,
 }: {
   connection: PerformanceConnection | null;
+  dataProperty: string | null;
   admin: boolean;
 }) {
   const qc = useQueryClient();
@@ -108,6 +114,9 @@ function ConnectionGroup({
   const [test, setTest] = useState<z.infer<typeof performanceTestSchema> | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
+  // Two properties report different numbers, so saving another one replaces the stored data.
+  const replacesData =
+    dataProperty !== null && property.trim() !== "" && property.trim() !== dataProperty;
   const needsKey = !connection?.has_key || replacing;
   const email = connection?.client_email || emailOf(json);
   useUnsaved(admin && (property.trim() !== (connection?.property ?? "") || json.trim() !== ""));
@@ -229,6 +238,11 @@ function ConnectionGroup({
               onChange={(e) => setProperty(e.target.value)}
             />
           </Field>
+          {replacesData && (
+            <Banner tone="warning" title={t("settings.perf.replacesData.title")}>
+              {t("settings.perf.replacesData.body")}
+            </Banner>
+          )}
           {needsKey ? (
             <>
               <Fieldset legend={t("settings.perf.key")} help={t("settings.perf.key.help")}>

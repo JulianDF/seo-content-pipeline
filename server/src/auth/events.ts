@@ -6,13 +6,18 @@ export type AuthEventType =
   | "auth.login_succeeded"
   | "auth.login_failed"
   | "auth.logout"
+  | "auth.logout_everywhere"
   | "user.created"
   | "user.deleted"
   | "user.password_changed"
+  | "user.password_change_failed"
   | "user.disabled"
   | "user.enabled";
 
-/** Auth-specific wrapper around lib/events.ts. Never pass passwords, hashes or tokens in `data`. */
+/**
+ * Auth-specific wrapper around lib/events.ts. Never pass passwords, hashes or tokens in `data`.
+ * Pass a transaction as `tx` to write the event together with the change it describes.
+ */
 export async function recordEvent(
   db: Db,
   e: {
@@ -21,8 +26,9 @@ export async function recordEvent(
     subjectId?: string | null;
     data?: Record<string, unknown>;
   },
+  tx: Pick<Db, "insert"> = db,
 ): Promise<void> {
-  await recordEventLib(db, {
+  await recordEventLib(tx, {
     siteId: await getSiteId(db),
     type: e.type,
     subjectType: e.subjectId ? "user" : null,

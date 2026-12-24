@@ -36,7 +36,7 @@ export function Guidelines() {
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : q.isError ? (
+      ) : q.isError && !q.data ? (
         <Banner
           tone="danger"
           title={t("styleGuide.guidelines.loadFailed")}
@@ -50,7 +50,6 @@ export function Guidelines() {
         </Banner>
       ) : (
         <GuidelinesForm
-          key={JSON.stringify(q.data.value)}
           saved={q.data.value.text}
           pending={pending}
           onSave={async (text) => {
@@ -64,9 +63,11 @@ export function Guidelines() {
               { title: t("styleGuide.guidelines.saveFailed") },
             );
             if (res.ok) {
+              qc.setQueryData(qk.settings.item("editorial-guidelines"), res.value);
               toast.show({ tone: "success", title: t("styleGuide.guidelines.saved") });
               void qc.invalidateQueries({ queryKey: qk.settings.item("editorial-guidelines") });
             }
+            return res.ok;
           }}
         />
       )}
@@ -81,9 +82,11 @@ function GuidelinesForm({
 }: {
   saved: string;
   pending: boolean;
-  onSave: (text: string) => Promise<void>;
+  onSave: (text: string) => Promise<boolean>;
 }) {
-  const [text, setText] = useState(saved);
+  // Null until something is typed, so the box follows what is stored.
+  const [edit, setEdit] = useState<string | null>(null);
+  const text = edit ?? saved;
   const dirty = text.trim() !== saved.trim();
   useUnsaved(dirty);
   return (
@@ -93,7 +96,8 @@ function GuidelinesForm({
           value={text}
           minRows={10}
           maxLength={20000}
-          onChange={(e) => setText(e.target.value)}
+          readOnly={pending}
+          onChange={(e) => setEdit(e.target.value)}
         />
       </Field>
       <div className={s.actions}>
@@ -101,11 +105,13 @@ function GuidelinesForm({
           variant="primary"
           loading={pending}
           disabled={!dirty}
-          onClick={() => void onSave(text)}
+          onClick={async () => {
+            if (await onSave(text)) setEdit(null);
+          }}
         >
           {t("styleGuide.guidelines.save")}
         </Button>
-        <Button variant="quiet" disabled={!dirty || pending} onClick={() => setText(saved)}>
+        <Button variant="quiet" disabled={!dirty || pending} onClick={() => setEdit(null)}>
           {t("styleGuide.guidelines.revert")}
         </Button>
       </div>

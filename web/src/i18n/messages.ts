@@ -40,6 +40,7 @@ export const messages = {
   "user.theme.light": "Light",
   "user.theme.dark": "Dark",
   "user.logout": "Log out",
+  "user.logoutEverywhere": "Log out on all devices",
 
   "login.title": "Sign in",
   "login.lede": "Ideas, drafts and the playbook for your site.",
@@ -49,6 +50,9 @@ export const messages = {
   "login.submitting": "Signing in",
   "login.error.invalid_credentials": "That username and password do not match.",
   "login.error.too_many_attempts": "Too many attempts. Wait a few minutes, then try again.",
+  "login.error.busy": "The server is busy. Wait a few seconds, then try again.",
+  "login.error.logout_everywhere":
+    "Logging out on all devices failed, so other devices may still be signed in. Sign in and try again.",
   "login.error.generic": "Sign in failed. Check your connection and try again.",
   "login.footer": "Self-hosted. Your content stays on this server.",
 

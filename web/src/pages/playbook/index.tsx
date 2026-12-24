@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCurrentUser } from "../../auth/auth.js";
+import { UnsavedProvider } from "../../hooks/useUnsaved.js";
 import { t } from "../../i18n/t.js";
 import { Page } from "../../shell/Page.js";
 import { Skeleton } from "../../ui/Skeleton.js";
@@ -62,36 +63,39 @@ export default function PlaybookPage() {
           <Skeleton variant="block" />
         </div>
       ) : (
-        <Tabs value={tab} onValueChange={select}>
-          <TabList aria-label={t("playbook.tabs.label")}>
-            <Tab value="proposals" count={pendingCount ?? 0}>
-              {t("playbook.tab.proposals")}
-            </Tab>
-            <Tab value="rules" count={playbook.data?.rule_count}>
-              {t("playbook.tab.rules")}
-            </Tab>
-            <Tab value="versions">{t("playbook.tab.versions")}</Tab>
-            <Tab value="learning">{t("playbook.tab.learning")}</Tab>
-            <Tab value="sources" count={suggestionCount || undefined}>
-              {t("playbook.tab.sources")}
-            </Tab>
-          </TabList>
-          <TabPanel value="proposals">
-            <Proposals isAdmin={isAdmin} onOpenLearning={() => select("learning")} />
-          </TabPanel>
-          <TabPanel value="rules">
-            <Rules isAdmin={isAdmin} />
-          </TabPanel>
-          <TabPanel value="versions">
-            <Versions isAdmin={isAdmin} />
-          </TabPanel>
-          <TabPanel value="learning">
-            <Learning isAdmin={isAdmin} onOpenProposals={() => select("proposals")} />
-          </TabPanel>
-          <TabPanel value="sources">
-            <Sources isAdmin={isAdmin} />
-          </TabPanel>
-        </Tabs>
+        <UnsavedProvider>
+          <Tabs value={tab} onValueChange={select}>
+            <TabList aria-label={t("playbook.tabs.label")}>
+              <Tab value="proposals" count={pendingCount ?? 0}>
+                {t("playbook.tab.proposals")}
+              </Tab>
+              <Tab value="rules" count={playbook.data?.rule_count}>
+                {t("playbook.tab.rules")}
+              </Tab>
+              <Tab value="versions">{t("playbook.tab.versions")}</Tab>
+              <Tab value="learning">{t("playbook.tab.learning")}</Tab>
+              <Tab value="sources" count={suggestionCount || undefined}>
+                {t("playbook.tab.sources")}
+              </Tab>
+            </TabList>
+            {/* Stays mounted, so that review decisions survive a change of tab. */}
+            <TabPanel value="proposals" forceMount hidden={tab !== "proposals"}>
+              <Proposals isAdmin={isAdmin} onOpenLearning={() => select("learning")} />
+            </TabPanel>
+            <TabPanel value="rules">
+              <Rules isAdmin={isAdmin} />
+            </TabPanel>
+            <TabPanel value="versions">
+              <Versions isAdmin={isAdmin} />
+            </TabPanel>
+            <TabPanel value="learning">
+              <Learning isAdmin={isAdmin} onOpenProposals={() => select("proposals")} />
+            </TabPanel>
+            <TabPanel value="sources">
+              <Sources isAdmin={isAdmin} />
+            </TabPanel>
+          </Tabs>
+        </UnsavedProvider>
       )}
     </Page>
   );

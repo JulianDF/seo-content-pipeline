@@ -2799,7 +2799,7 @@ const [expHeadline] = await db
 const expLengthId = must(expLength, "experiment").id;
 const expHeadlineId = must(expHeadline, "experiment").id;
 
-// Outcome articles: 16 more pushed guides (8 short, 8 long) that were published 39 to 84 days
+// Outcome articles: 16 more pushed guides (8 short, 8 long) that were published 74 to 89 days
 // ago, each with a synced post and daily search metrics (see the search performance section).
 const OUTCOME_TOPICS: [string, string][] = [
   ["Coffee Grind Size for a V60", "v60 grind size"],
@@ -2828,7 +2828,7 @@ const outcomeArticles: {
 }[] = [];
 for (const [i, [title, kw]] of OUTCOME_TOPICS.entries()) {
   const long = i % 2 === 0;
-  const startDaysAgo = 84 - i * 3;
+  const startDaysAgo = 89 - i;
   const pushedAt = ago(startDaysAgo);
   const wpId = 6000 + i;
   const slug = slugify(title).split("-").slice(0, 5).join("-");
@@ -2894,7 +2894,8 @@ for (const [i, [title, kw]] of OUTCOME_TOPICS.entries()) {
       excerpt: `${htmlToText(html).slice(0, 140).trim()}...`,
       contentText: htmlToText(html),
       contentHtml: html,
-      wordCount: wordCountOf(html, "en"),
+      // Experiments group by the published length; the sample text itself is short.
+      wordCount: long ? 1500 : 700,
       status: "publish",
       publishedAt: pushedAt,
       modifiedAt: pushedAt,

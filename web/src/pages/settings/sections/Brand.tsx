@@ -18,6 +18,8 @@ export default function Brand() {
   const commit = useBrandCommit();
   const toast = useToast();
   const [confirmReset, setConfirmReset] = useState(false);
+  // A reset also throws away what was typed.
+  const [resets, setResets] = useState(0);
 
   if (!brand.ready) {
     return (
@@ -42,6 +44,7 @@ export default function Brand() {
     try {
       await api.send("DELETE", "/api/brand");
       await commit();
+      setResets((n) => n + 1);
       toast.show({ tone: "success", title: t("settings.brand.reset.done") });
     } catch (err) {
       toast.show({
@@ -55,7 +58,7 @@ export default function Brand() {
 
   return (
     <SectionPage title={t("settings.nav.brand")} lede={t("settings.brand.lede")}>
-      <BrandForm key={`${brand.updatedAt}|${brand.name}|${brand.accent}`} brand={dto} />
+      <BrandForm key={resets} brand={dto} />
       <Group
         id="logos"
         title={t("settings.brand.logos")}

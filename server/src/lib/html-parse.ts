@@ -1,4 +1,4 @@
-import { DomHandler, DomUtils, Parser as XmlParser } from "htmlparser2";
+import { DomHandler, Parser as XmlParser } from "htmlparser2";
 import { Parser, serialize, Tokenizer } from "parse5";
 import { adapter, type Htmlparser2TreeAdapterMap } from "parse5-htmlparser2-tree-adapter";
 
@@ -179,7 +179,7 @@ export function toHtml(root: HtmlDocument): string {
   return serialize<Htmlparser2TreeAdapterMap>(root, { treeAdapter: adapter });
 }
 
-export const isElement = (node: HtmlNode): node is HtmlElement => DomUtils.isTag(node);
+export const isElement = (node: HtmlNode): node is HtmlElement => adapter.isElementNode(node);
 
 function setChildren(parent: HtmlNode["parent"], children: HtmlNode[]): void {
   if (!parent) return;

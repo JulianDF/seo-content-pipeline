@@ -46,7 +46,7 @@ export function Email() {
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : q.isError ? (
+      ) : q.isError && !q.data ? (
         <Banner
           tone="danger"
           title={t("settings.notif.loadFailed")}
@@ -59,7 +59,7 @@ export function Email() {
           {describeError(q.error)}
         </Banner>
       ) : (
-        <EmailForm key={JSON.stringify(q.data.connection)} connection={q.data.connection} />
+        <EmailForm connection={q.data.connection} />
       )}
     </Group>
   );
@@ -73,15 +73,20 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
   const { run, pending } = useAction();
   const { run: runTest, pending: testing } = useAction();
   const { run: runRemove } = useAction();
-  const [host, setHost] = useState(connection?.host ?? "");
-  const [port, setPort] = useState(String(connection?.port ?? 587));
-  const [secure, setSecure] = useState<SmtpInput["secure"]>(connection?.secure ?? "starttls");
-  const [from, setFrom] = useState(connection?.from ?? "");
-  const [to, setTo] = useState<string[]>(connection?.to ?? []);
-  const [allowPrivate, setAllowPrivate] = useState(connection?.allow_private ?? false);
-  const [loginAction, setLoginAction] = useState<LoginAction>(
-    connection?.has_login ? "keep" : "set",
-  );
+  const stored = {
+    host: connection?.host ?? "",
+    port: String(connection?.port ?? 587),
+    secure: (connection?.secure ?? "starttls") as SmtpInput["secure"],
+    from: connection?.from ?? "",
+    to: connection?.to ?? [],
+    allowPrivate: connection?.allow_private ?? false,
+  };
+  // Only what was changed here is held, so the rest follows what is stored.
+  const [edits, setEdits] = useState<Partial<typeof stored>>({});
+  const { host, port, secure, from, to, allowPrivate } = { ...stored, ...edits };
+  const edit = (patch: Partial<typeof stored>) => setEdits((cur) => ({ ...cur, ...patch }));
+  const [chosenLogin, setLoginAction] = useState<LoginAction | null>(null);
+  const loginAction: LoginAction = chosenLogin ?? (connection?.has_login ? "keep" : "set");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +156,11 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       toast: false,
     });
     if (res.ok) {
+      qc.setQueryData(qk.settings.item("notification-email"), res.value);
+      setEdits({});
+      setLoginAction(null);
+      setLoginRefused(false);
+      setShowErrors(false);
       setPassword("");
       setUsername("");
       toast.show({ tone: "success", title: t("settings.notif.email.saved") });
@@ -183,6 +193,13 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       title: t("settings.notif.removeFailed"),
     });
     if (!res.ok) throw res.error;
+    setEdits({});
+    setLoginAction(null);
+    setLoginRefused(false);
+    setUsername("");
+    setPassword("");
+    setTestResult(null);
+    setError(null);
     void qc.invalidateQueries({ queryKey: qk.settings.item("notification-email") });
   }
 
@@ -205,7 +222,11 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       )}
       <div className={s.twoCol}>
         <Field label={t("settings.notif.email.host")} error={sh.host}>
-          <TextInput value={host} autoComplete="off" onChange={(e) => setHost(e.target.value)} />
+          <TextInput
+            value={host}
+            autoComplete="off"
+            onChange={(e) => edit({ host: e.target.value })}
+          />
         </Field>
         <Field label={t("settings.notif.email.port")} error={sh.port}>
           <TextInput
@@ -214,12 +235,15 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
             min={1}
             max={65535}
             value={port}
-            onChange={(e) => setPort(e.target.value)}
+            onChange={(e) => edit({ port: e.target.value })}
           />
         </Field>
       </div>
       <Field label={t("settings.notif.email.secure")} help={t("settings.notif.email.secure.help")}>
-        <Select value={secure} onChange={(e) => setSecure(e.target.value as SmtpInput["secure"])}>
+        <Select
+          value={secure}
+          onChange={(e) => edit({ secure: e.target.value as SmtpInput["secure"] })}
+        >
           <option value="starttls">{t("settings.notif.email.secure.starttls")}</option>
           <option value="tls">{t("settings.notif.email.secure.tls")}</option>
           <option value="none">{t("settings.notif.email.secure.none")}</option>
@@ -228,7 +252,7 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       {needsPrivate && (
         <Checkbox
           checked={allowPrivate}
-          onChange={(e) => setAllowPrivate(e.target.checked)}
+          onChange={(e) => edit({ allowPrivate: e.target.checked })}
           description={t("settings.notif.email.allowPrivate.help")}
         >
           {t("settings.notif.email.allowPrivate")}
@@ -243,7 +267,7 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
           type="email"
           value={from}
           autoComplete="off"
-          onChange={(e) => setFrom(e.target.value)}
+          onChange={(e) => edit({ from: e.target.value })}
         />
       </Field>
       <TagListField
@@ -251,7 +275,7 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
         help={sh.to ?? t("settings.notif.email.to.help")}
         values={to}
         max={20}
-        onChange={setTo}
+        onChange={(next) => edit({ to: next })}
         placeholder="editor@example.com"
       />
       <div className={`${s.stack} ${s.subgroup}`}>

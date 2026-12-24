@@ -17,6 +17,15 @@ import {
   ProviderUnavailableError,
 } from "../errors.js";
 import type { KeyTestResult, ModelListing, ProviderAdapter, Usage } from "../types.js";
+import {
+  estimateUsage,
+  type Failure,
+  httpFailure,
+  IMAGE_OUTPUT_TOKENS,
+  neverSent,
+  sendRequest,
+  withUsage,
+} from "./resend.js";
 
 /** The slice of the Google SDK the adapter uses. Injectable for tests. */
 export type GoogleClientLike = {
@@ -129,19 +138,23 @@ export function createGoogleAdapter(
 
     async generateImage(ctx, req) {
       const aspect = req.size !== undefined ? toAspectRatio(req.size) : undefined;
-      const res = await guarded(() =>
-        factory(ctx.key).generateContent(
-          {
-            model: ctx.model,
-            contents: req.prompt,
-            config: {
-              responseModalities: ["IMAGE"],
-              ...(aspect ? { imageConfig: { aspectRatio: aspect } } : {}),
+      const res = await sendRequest(ctx, {
+        send: () =>
+          factory(ctx.key).generateContent(
+            {
+              model: ctx.model,
+              contents: req.prompt,
+              config: {
+                responseModalities: ["IMAGE"],
+                ...(aspect ? { imageConfig: { aspectRatio: aspect } } : {}),
+              },
             },
-          },
-          { signal: ctx.signal },
-        ),
-      );
+            { signal: ctx.signal },
+          ),
+        classify: classifyGoogleError,
+        estimate: () => estimateUsage(req.prompt, IMAGE_OUTPUT_TOKENS),
+        maxResends: 0,
+      });
       const candidate = res.candidates?.[0];
       for (const part of candidate?.content?.parts ?? []) {
         const data = part.inlineData?.data;
@@ -154,9 +167,9 @@ export function createGoogleAdapter(
         }
       }
       if (res.promptFeedback?.blockReason || BLOCKED_FINISH.has(String(candidate?.finishReason))) {
-        throw new ModelRefusalError();
+        throw withUsage(new ModelRefusalError(), toUsage(res));
       }
-      throw new ProviderRequestError("google", undefined);
+      throw withUsage(new ProviderRequestError("google", undefined), toUsage(res));
     },
 
     async listModels(key, signal) {
@@ -184,11 +197,17 @@ export function createGoogleAdapter(
   };
 }
 
+/** Google counts thinking apart from the answer and bills both as output. */
 function toUsage(res: GenerateContentResponse): Usage {
+  const u = res.usageMetadata;
+  const thinking = u?.thoughtsTokenCount;
+  const output = u?.candidatesTokenCount;
   return {
-    inputTokens: res.usageMetadata?.promptTokenCount ?? null,
-    outputTokens: res.usageMetadata?.candidatesTokenCount ?? null,
+    inputTokens: u?.promptTokenCount ?? null,
+    outputTokens:
+      output === undefined && thinking === undefined ? null : (output ?? 0) + (thinking ?? 0),
     cachedInputTokens: null,
+    ...(thinking !== undefined ? { thinkingTokens: thinking } : {}),
   };
 }
 
@@ -211,4 +230,11 @@ export function mapGoogleError(err: unknown): LlmError {
   }
   if (err instanceof TypeError) return new ProviderUnavailableError(provider, "connection");
   return new ProviderRequestError(provider, undefined);
+}
+
+function classifyGoogleError(err: unknown): Failure {
+  const error = mapGoogleError(err);
+  if (err instanceof LlmError) return { error, maybeBilled: false, resend: false };
+  if (err instanceof ApiError) return httpFailure(error, err.status, undefined);
+  return { error, maybeBilled: !neverSent(err), resend: false };
 }

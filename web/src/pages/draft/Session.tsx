@@ -279,9 +279,16 @@ export function DraftSession({
             { base_revision: revision.current, ...details },
             patchResponseSchema,
           );
+          const before = revision.current;
           revision.current = res.revision;
+          // No measurement reads tags or categories, so changing only them outdates none.
+          const unmeasured = Object.keys(details).every((k) => k === "tags" || k === "categories");
           updateCache((old) => ({
             ...old,
+            measurements:
+              unmeasured && old.measurements?.revision === before
+                ? { ...old.measurements, revision: res.revision }
+                : old.measurements,
             article: {
               ...old.article,
               revision: res.revision,

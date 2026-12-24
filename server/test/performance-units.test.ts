@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, pacificDate, splitRange } from "../src/modules/performance/dates.js";
 import {
   bootstrapMedianDiff,
+  changeConfidence,
   confidenceFor,
   median,
   spread,
@@ -69,6 +70,26 @@ describe("confidence", () => {
     expect(confidenceFor([999, 999])).toBe("medium");
     expect(confidenceFor([1000, 1000])).toBe("high");
     expect(confidenceFor([])).toBe("low");
+  });
+});
+
+describe("confidence in a change of clicks", () => {
+  const p = (clicks: number, impressions = 1000) => ({ clicks, impressions });
+  it("is low when chance alone can explain the difference", () => {
+    // 5 clicks apart with a standard error of 5.
+    expect(changeConfidence(p(10), p(15))).toBe("low");
+    expect(changeConfidence(p(0), p(0))).toBe("low");
+  });
+  it("needs two standard errors for medium and three for high", () => {
+    expect(changeConfidence(p(50), p(75))).toBe("medium"); // 25 / 11.2 = 2.2
+    expect(changeConfidence(p(50), p(100))).toBe("high"); // 50 / 12.2 = 4.1
+    // Few impressions cap it.
+    expect(changeConfidence(p(50, 300), p(100, 300))).toBe("medium");
+    expect(changeConfidence(p(50, 100), p(100, 300))).toBe("low");
+  });
+  it("trusts a small change when there are very many clicks", () => {
+    expect(changeConfidence(p(1000, 50_000), p(1010, 50_000))).toBe("medium"); // within 9%
+    expect(changeConfidence(p(10_000, 500_000), p(10_050, 500_000))).toBe("high"); // within 3%
   });
 });
 

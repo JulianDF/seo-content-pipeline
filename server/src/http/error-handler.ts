@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyInstance } from "fastify";
 import { ZodError } from "zod";
+import { HashQueueFullError } from "../auth/hash-queue.js";
 import { invalidRequest } from "../lib/validation.js";
 import { describeUnknownError } from "../log-safe.js";
 
@@ -23,6 +24,9 @@ export function registerErrorHandler(app: FastifyInstance): void {
       return reply
         .code(400)
         .send(invalidRequest({ success: false, error: err as unknown as ZodError }));
+    }
+    if ((err as unknown) instanceof HashQueueFullError) {
+      return reply.code(503).header("Retry-After", "5").send({ error: "busy" });
     }
     const status = err.statusCode;
     if (Array.isArray(err.validation)) {

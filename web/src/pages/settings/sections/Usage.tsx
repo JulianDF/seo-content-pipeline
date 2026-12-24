@@ -66,7 +66,7 @@ function byRole(data: UsageData): RoleRow[] {
 }
 
 type DayRow = {
-  date: Date;
+  date: string;
   calls: number;
   input: number;
   output: number;
@@ -93,7 +93,7 @@ export default function Usage() {
       }),
   });
   const dayRows: DayRow[] = (days.data?.days ?? []).map((d) => ({
-    date: new Date(`${d.day}T00:00:00Z`),
+    date: d.day,
     calls: d.calls,
     input: d.input_tokens,
     output: d.output_tokens,
@@ -288,7 +288,7 @@ export default function Usage() {
           density="compact"
           columns={dayColumns}
           rows={dayRows.filter((d) => d.calls > 0).reverse()}
-          getRowId={(r) => r.date.toISOString()}
+          getRowId={(r) => r.date}
           loading={daysLoading}
           empty={t("settings.usage.empty")}
         />

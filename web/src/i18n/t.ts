@@ -44,8 +44,16 @@ const dateOnly = new Intl.DateTimeFormat(UI_LOCALE, { dateStyle: "medium" });
 export function formatDateTime(date: Date | string): string {
   return dateTime.format(typeof date === "string" ? new Date(date) : date);
 }
+const calendarDay = new Intl.DateTimeFormat(UI_LOCALE, { dateStyle: "medium", timeZone: "UTC" });
+/**
+ * A day without a time ("2026-12-01") is that day in every time zone. A timestamp is shown as the
+ * day it was here.
+ */
 export function formatDate(date: Date | string): string {
-  return dateOnly.format(typeof date === "string" ? new Date(date) : date);
+  if (typeof date !== "string") return dateOnly.format(date);
+  // Such a string is read as midnight UTC, so it is also formatted in UTC.
+  const format = /^\d{4}-\d{2}-\d{2}$/.test(date) ? calendarDay : dateOnly;
+  return format.format(new Date(date));
 }
 
 /** "1:05" or "1:02:05" for elapsed seconds. */

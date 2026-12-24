@@ -152,6 +152,7 @@ export async function startRefresh(
       siteId: string,
       articleId: string,
       userId: string | undefined,
+      exec: Db,
     ) => Promise<{ id: string }>;
     userId: string | undefined;
   },
@@ -234,7 +235,31 @@ export async function startRefresh(
         .set({ status: "accepted", decidedBy: run.userId ?? null, decidedAt: now, updatedAt: now })
         .where(and(eq(ideas.id, idea.id), eq(ideas.siteId, siteId)));
     }
-    return { row, idea };
+    const job = await run.enqueueWrite(siteId, row.id, run.userId, tx);
+    if (idea) {
+      await recordEvent(tx, {
+        siteId,
+        type: "idea.accepted",
+        subjectType: "idea",
+        subjectId: idea.id,
+        actorUserId: run.userId ?? null,
+        data: { article_id: row.id, title: idea.title },
+      });
+    }
+    await recordEvent(tx, {
+      siteId,
+      type: "article.created",
+      subjectType: "article",
+      subjectId: row.id,
+      actorUserId: run.userId ?? null,
+      data: {
+        source: "refresh",
+        ...(source ? { refresh_of_article_id: source.id } : {}),
+        wp_post_id: post.wpId,
+        job_id: job.id,
+      },
+    });
+    return { articleId: row.id, jobId: job.id };
   });
   if (created.open) {
     return refuse("refresh_open", {
@@ -242,30 +267,5 @@ export async function startRefresh(
       status: created.open.status,
     });
   }
-  const { row, idea } = created;
-  const job = await run.enqueueWrite(siteId, row.id, run.userId);
-  if (idea) {
-    await recordEvent(db, {
-      siteId,
-      type: "idea.accepted",
-      subjectType: "idea",
-      subjectId: idea.id,
-      actorUserId: run.userId ?? null,
-      data: { article_id: row.id, title: idea.title },
-    });
-  }
-  await recordEvent(db, {
-    siteId,
-    type: "article.created",
-    subjectType: "article",
-    subjectId: row.id,
-    actorUserId: run.userId ?? null,
-    data: {
-      source: "refresh",
-      ...(source ? { refresh_of_article_id: source.id } : {}),
-      wp_post_id: post.wpId,
-      job_id: job.id,
-    },
-  });
-  return { statusCode: 202, body: { id: row.id, job_id: job.id } };
+  return { statusCode: 202, body: { id: created.articleId, job_id: created.jobId } };
 }

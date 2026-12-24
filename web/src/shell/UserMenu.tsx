@@ -1,8 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { ChevronsUpDown, LogOut, Monitor, MonitorX, Moon, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client.js";
-import { qk } from "../api/keys.js";
 import { useCurrentUser } from "../auth/auth.js";
 import { type ThemeChoice, useTheme } from "../hooks/useTheme.js";
 import { t } from "../i18n/t.js";
@@ -21,18 +18,7 @@ import s from "./UserMenu.module.css";
 export function UserMenu() {
   const user = useCurrentUser();
   const [theme, setTheme] = useTheme();
-  const qc = useQueryClient();
   const navigate = useNavigate();
-
-  async function logout() {
-    try {
-      await api.send("POST", "/api/auth/logout");
-    } finally {
-      qc.clear();
-      qc.setQueryData(qk.auth.me(), null);
-      navigate("/login", { replace: true });
-    }
-  }
 
   const role = user.role === "admin" ? t("user.role.admin") : t("user.role.editor");
   return (
@@ -70,8 +56,17 @@ export function UserMenu() {
           </MenuRadioItem>
         </MenuRadioGroup>
         <MenuSeparator />
-        <MenuItem icon={<LogOut />} onSelect={() => void logout()}>
+        <MenuItem
+          icon={<LogOut />}
+          onSelect={() => navigate("/login", { state: { logout: true } })}
+        >
           {t("user.logout")}
+        </MenuItem>
+        <MenuItem
+          icon={<MonitorX />}
+          onSelect={() => navigate("/login", { state: { logout: "everywhere" } })}
+        >
+          {t("user.logoutEverywhere")}
         </MenuItem>
       </MenuContent>
     </Menu>

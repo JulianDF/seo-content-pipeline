@@ -44,7 +44,7 @@ function PendingDoc({
 }) {
   const q = useProposal(id);
   if (q.isPending) return <Loading />;
-  if (q.isError) {
+  if (q.isError && !q.data) {
     return (
       <Banner
         tone="danger"
@@ -188,7 +188,7 @@ export function Proposals({
         <h2 className={shared.heading}>{t("playbook.proposals.heading")}</h2>
         {pending.isPending ? (
           <Loading />
-        ) : pending.isError ? (
+        ) : pending.isError && !pending.data ? (
           <Banner
             tone="danger"
             action={

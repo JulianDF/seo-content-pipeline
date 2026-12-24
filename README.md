@@ -97,7 +97,7 @@ Prerequisites: Docker with Compose v2, and a WordPress site (5.6 or later) where
 
    Compose builds the image, starts Postgres, the app and the worker, and returns when the app reports healthy. Database migrations run when the app starts. The first build takes a few minutes. `docker compose ps` shows the state of each container, and `docker compose logs -f app worker` shows their logs. Without `-d`, Compose stays in the foreground and Ctrl+C stops the stack.
 
-4. Open `APP_BASE_URL` (default http://localhost:3000) and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`. If you change `ADMIN_PASSWORD` later and restart, the admin account's password is replaced and its sessions are signed out.
+4. Open `APP_BASE_URL` (default http://localhost:3000) and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`. If you change `ADMIN_PASSWORD` later and restart, the admin account's password is replaced and its sessions are signed out. If another admin disabled this account, a restart leaves it disabled, unless `ADMIN_PASSWORD` changed or no enabled admin is left. If you change `ADMIN_USERNAME`, a second admin is created: disable or delete the old one in Settings, Users.
 
 5. Work through the setup checklist in Settings, in this order:
    1. Site profile: site name, language, audience. Voice notes, voice examples and editorial guidelines are on the Style guide page.
@@ -106,7 +106,7 @@ Prerequisites: Docker with Compose v2, and a WordPress site (5.6 or later) where
    4. WordPress: base URL, username and application password. Run the connection test.
    5. Optional: a brand brief document, embeddings, image generation, Search Console, notifications, brand kit.
 
-The published port is bound to `127.0.0.1` by default (`APP_BIND`). To use the app from other machines, put a TLS reverse proxy in front of it. Set `APP_BASE_URL` to the public HTTPS address (this also turns on the `Secure` flag on the session cookie) and set `TRUST_PROXY` to the number of proxy hops (for example `1`) so the login throttle sees the real client address. Do not set `APP_BIND=0.0.0.0` without HTTPS in front.
+The published port is bound to `127.0.0.1` by default (`APP_BIND`). To use the app from other machines, put a TLS reverse proxy in front of it. Set `APP_BASE_URL` to the public HTTPS address (this also turns on the `Secure` flag on the session cookie) and set `TRUST_PROXY` to the number of proxy hops (for example `1`) so the login throttle sees the real client address. With an https address and an empty `TRUST_PROXY` the app refuses to start, because every visitor would then share one login limit. Set `TRUST_PROXY=none` only when nothing in front of the app passes on the visitor's address. Do not set `APP_BIND=0.0.0.0` without HTTPS in front.
 
 ## Configuration
 
@@ -115,7 +115,7 @@ The app reads these environment variables (`server/src/config.ts`). `.env.exampl
 | Variable             | Required | Default                 | Meaning                                                                        | In Compose                                                |
 | -------------------- | -------- | ----------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
 | `DATABASE_URL`       | Yes      | none                    | Postgres connection string                                                     | Built from `POSTGRES_PASSWORD`                            |
-| `APP_SECRET`         | Yes      | none                    | At least 32 characters. Encrypts stored keys and signs cookies                 | Passed through                                            |
+| `APP_SECRET`         | Yes      | none                    | At least 32 characters. Encrypts stored keys and connection secrets            | Passed through                                            |
 | `ADMIN_PASSWORD`     | Yes      | none                    | At least 12 characters, not `admin` or `password`                              | Passed through                                            |
 | `ADMIN_USERNAME`     | No       | `admin`                 | Username of the admin account                                                  | Passed through                                            |
 | `APP_PORT`           | No       | `3000`                  | Port the app listens on                                                        | Container always uses 3000. `APP_PORT` sets the host port |
@@ -125,7 +125,7 @@ The app reads these environment variables (`server/src/config.ts`). `.env.exampl
 | `LOG_LEVEL`          | No       | `info`                  | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                 | Passed through                                            |
 | `WORKER_CONCURRENCY` | No       | `2`                     | Jobs run in parallel in the worker, 1 to 16                                    | Passed through                                            |
 | `WORKER_POLL_MS`     | No       | `1000`                  | Milliseconds between queue checks, 50 or more                                  | Passed through                                            |
-| `TRUST_PROXY`        | No       | empty (trust none)      | An integer for proxy hops, or a comma-separated list of IPs and CIDRs          | Passed through                                            |
+| `TRUST_PROXY`        | On https | empty (trust none)      | Proxy hops (a number), a list of IPs and CIDRs, or `none`. Required with https | Passed through                                            |
 | `ANTHROPIC_API_KEY`  | No       | none                    | Anthropic key                                                                  | Passed through                                            |
 | `OPENAI_API_KEY`     | No       | none                    | OpenAI key                                                                     | Passed through                                            |
 | `GOOGLE_API_KEY`     | No       | none                    | Google key (image generation only)                                             | Passed through                                            |
@@ -216,20 +216,21 @@ Keeping the list current. Every 30 days (job `playbook.sources`, or "Look for ne
 
 Both the `research` and the `fast` role must be configured. The first run reads every page. In a test with 8 of the 25 sources, the first read took about a minute and cost about $0.20, and a repeat with no changes cost nothing. Any version can be restored on the Versions tab (`POST /api/playbook/versions/:number/restore`); the restore is a new version.
 
-Learning. Rule health counts, per rule and over the last 90 days, in how many articles the SEO specialist or the editor found it applicable, met or missed. A rule often found missed is a candidate for a proposal to revise it (narrow it, change its tier or retire it). Length bands for performance comparisons are the site's own terciles (shortest third, middle third, longest third of its articles), not fixed word counts. A playbook rule can carry the evidence level `site_data`, which marks a finding from the site's own performance data. That is a correlation, not a controlled test.
+Learning. Rule health counts, per rule and over the last 90 days, in how many articles the SEO specialist or the editor found it applicable, met or missed. A rule often found missed is a candidate for a proposal to revise it (narrow it or retire it). Length bands for performance comparisons are the site's own terciles (shortest third, middle third, longest third of its articles), not fixed word counts. The length is that of the published post, not of the draft. A playbook rule can carry the evidence level `site_data`, which marks a finding from the site's own performance data. That is a correlation, not a controlled test.
 
 Prompt caching. The system prompts of the writer, the SEO specialist and the editor are marked cacheable, so a provider that supports explicit caching can reuse them. Cache write tokens are recorded per model call.
 
 ## Security notes
 
 - Stored provider keys and connection secrets (WordPress application password, Search Console key, SMTP password) are encrypted with AES-256-GCM. The encryption key is derived from `APP_SECRET` with HKDF-SHA256. APIs never return a secret.
-- Passwords are hashed with scrypt. Sessions are stored server-side and only the SHA-256 hash of the token is kept. The cookie is `HttpOnly` and `SameSite=Lax`, lasts 14 days, and has `Secure` when `APP_BASE_URL` is HTTPS.
-- There are two roles. An admin manages settings, connections, users, the playbook and schedules. An editor works with ideas, drafts and images, and can cancel or retry only those kinds of jobs. Login attempts are throttled in memory (5 failures per user and address, 30 per address, in 15 minutes).
+- Passwords are hashed with scrypt. Sessions are stored server-side and only the SHA-256 hash of the token is kept. The cookie is `HttpOnly` and `SameSite=Lax`, and has `Secure` when `APP_BASE_URL` is HTTPS. A session ends after 14 days without use, and at the latest 30 days after sign-in. "Log out on all devices" in the account menu ends all of your sessions.
+- There are two roles. An admin manages settings, connections, users, the playbook and schedules. An editor works with ideas, drafts and images, and can cancel or retry only those kinds of jobs.
+- Failed logins are limited per client: in 15 minutes 5 per username and address, 30 per address, and for IPv6 100 per /48 (an IPv6 /64 counts as one address). These limits never lock an account for other clients. When one username is tried many times from different addresses, each further attempt on it waits up to 2 seconds before it is checked. At most two passwords are checked at a time and 50 wait, and beyond that the server answers 503. The counters are in memory: a restart clears them, and several app instances would not share them.
 - State-changing requests must send `Content-Type: application/json` (or multipart), and the `Origin` header, when present, must match `APP_BASE_URL`. A `DELETE` may have an empty body, but it still needs the JSON content type.
 - The content security policy allows same-origin resources only. Article HTML is sanitized before it is stored.
 - Text that did not come from the app (fetched web pages, uploaded files, WordPress content, search data) is wrapped in markers and the prompts tell the model to treat it as material, not instructions. This lowers the risk of prompt injection. It does not remove it.
 - URLs that a model or a user supplies are fetched through a guard that blocks private, loopback, link-local and metadata addresses, limits redirects and refuses non-text types. The WordPress URL is set by an admin and may be on a private network, so the WordPress client does not use this guard. It does not follow redirects.
-- Uploads are limited to 10 MB per file. Brand logos are limited to 512 KB, and SVG logos are sanitized.
+- Uploads are limited to 10 MB per file. Brand logos are limited to 512 KB, and SVG logos are sanitized. Reports, Word files and SVG logos are read in a separate process with a time and memory limit.
 - The outgoing webhook is signed with HMAC-SHA256 (see [docs/connectors.md](docs/connectors.md)).
 - The app never publishes a post. It only creates drafts in WordPress.
 - Report problems as described in [SECURITY.md](SECURITY.md).
@@ -244,13 +245,13 @@ scripts/restore.sh <file.tar> --yes   # replaces the database and the media volu
 ```
 
 - Backup needs the `db` container running. The app can keep running. The file holds the database dump, the media volume and a manifest with checksums.
-- Restore checks the checksums, refuses a backup with more migrations than the app image, stops `app` and `worker`, replaces the database and media, and starts them again. Without `--yes` it only prints what it would overwrite.
+- Restore checks the checksums, refuses a backup with more migrations than the app image, stops `app` and `worker`, replaces the database and media, and starts them again. Everyone must sign in again. Users and passwords are as they were in the backup, so check Settings, Users for accounts you removed or disabled since then. Without `--yes` it only prints what it would overwrite.
 - Secrets in the backup are encrypted with `APP_SECRET`. Restore with the same `APP_SECRET` or you must enter keys and connection passwords again. The backup holds all your content, so keep it private.
 - The scripts have no option for the Compose project or the env file. They use Compose's own defaults (the folder name and `.env`). If you started the stack with `-p <name>` or `--env-file <file>`, set the same values in the environment: `COMPOSE_PROJECT_NAME=<name> COMPOSE_ENV_FILES=<file> scripts/backup.sh`.
 
-Upgrades: pull the new code, take a backup, then run `docker compose up --build`. Migrations run when the app process starts (`server/src/main.ts` runs the migrator before it listens).
+Upgrades: pull the new code, take a backup, then run `docker compose up --build`. Migrations run when the app process starts (`server/src/main.ts` runs the migrator before it listens). The worker waits until they are done.
 
-Logs: `docker compose logs -f app worker`. Logs are JSON (pino). Cookies and authorization headers are redacted. Set `LOG_LEVEL` to change detail. Health check: `GET /api/health`.
+Logs: `docker compose logs -f app worker`. Logs are JSON (pino). Cookies and authorization headers are redacted. Set `LOG_LEVEL` to change detail. Health check: `GET /api/health` (status 503 when the database does not answer).
 
 Schedules (Settings, Schedules). Users can change the interval (minimum one hour), switch each one on or off, and run it now. A new schedule first runs one interval after it is created. The worker checks every 30 seconds.
 
@@ -270,7 +271,7 @@ Schedules (Settings, Schedules). Users can change the interval (minimum one hour
 | `notifications.sweep`           | 1 hour           | Yes           | Delivers pending notifications                                                    |
 | `notifications.watch`           | 1 hour           | Yes           | Raises notifications for events that no module raises itself, such as failed jobs |
 
-Background jobs retry with growing waits (30 seconds, 2 minutes, 8 minutes, up to 1 hour) and stop after their attempt limit. A job whose worker stops sending heartbeats is treated as crashed and returned to the queue.
+Background jobs retry with growing waits (30 seconds, 2 minutes, 8 minutes, up to 1 hour) and stop after their attempt limit. A job whose worker stops sending heartbeats is treated as crashed and returned to the queue. Old finished jobs are deleted once a day: after 90 days, or 180 days for failed ones. The latest jobs, the event history and the spending history stay.
 
 ## Development
 
@@ -326,7 +327,7 @@ What was verified, and how:
 Limits:
 
 - The tool measures Google Search results only, through Search Console. It does not measure visibility in AI answer engines.
-- Search performance comparisons between article groups are observational, not controlled experiments. Groups can differ in age, topic and season.
+- Search performance comparisons between article groups are observational, not controlled experiments. Groups can differ in age, topic and season. With little data the app says "Not enough data" and names no winner.
 - The WordPress connector reads and writes through the REST API only. SEO fields are written for Yoast SEO only.
 - There is one site per installation and two user roles.
 - The app has no endpoint that receives webhooks.

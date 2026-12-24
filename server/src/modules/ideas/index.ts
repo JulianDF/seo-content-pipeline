@@ -13,6 +13,7 @@ import { registerHandler } from "../../jobs/runner.js";
 import { roleUsable } from "../../lib/roles.js";
 import { invalidRequest } from "../../lib/validation.js";
 import { getSetting } from "../../settings/store.js";
+import { WRITING_NOT_CONFIGURED } from "../articles/refresh.js";
 import type { AppModule } from "../types.js";
 import {
   generatePayloadSchema,
@@ -139,7 +140,13 @@ const mod: AppModule = {
       const p = ideaIdParamsSchema.safeParse(req.params);
       if (!p.success) return reply.code(400).send(invalidRequest(p));
       try {
-        const r = await acceptIdea(ctx, await ctx.getSiteId(), p.data.id, req.user?.id);
+        const siteId = await ctx.getSiteId();
+        // An accepted idea already has its draft, so accepting it again needs no model.
+        const idea = await getIdeaView(db, siteId, p.data.id);
+        if (idea?.status === "open" && !(await roleUsable(ctx, siteId, "writing"))) {
+          return reply.code(409).send(WRITING_NOT_CONFIGURED);
+        }
+        const r = await acceptIdea(ctx, siteId, p.data.id, req.user?.id);
         return { article_id: r.articleId, job_id: r.jobId };
       } catch (err) {
         if (replyError(reply, err)) return reply;

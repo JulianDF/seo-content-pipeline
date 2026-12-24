@@ -544,6 +544,9 @@ export const settingsMessages = {
   "settings.perf.property": "Property",
   "settings.perf.property.help":
     "Use the URL prefix, such as https://example.com/, or sc-domain:example.com for a whole domain.",
+  "settings.perf.replacesData.title": "This replaces the stored search data",
+  "settings.perf.replacesData.body":
+    "Another property reports different numbers, so the two are never mixed. The next sync, which starts when you save, deletes the stored data and loads up to 16 months from this property. Older data cannot be loaded again.",
   "settings.perf.key": "Service account key",
   "settings.perf.key.help":
     "The JSON key file of the service account. Upload it or paste its text.",
@@ -845,7 +848,7 @@ export const settingsMessages = {
     "The person can no longer sign in. Their past work stays. This cannot be undone.",
   "settings.users.delete.failed": "Could not delete the user",
   "settings.users.disableNote":
-    "A disabled user cannot sign in and keeps their history. You cannot disable or delete yourself, and the last admin cannot be disabled.",
+    "A disabled user cannot sign in and keeps their history. You cannot disable or delete yourself, and the last admin cannot be disabled or deleted.",
   "settings.users.col.status": "Status",
   "settings.users.status.active": "Active",
   "settings.users.status.disabled": "Disabled",
@@ -941,7 +944,7 @@ export const settingsMessages = {
   "settings.backup.restore.check":
     "It checks the checksums first, and refuses a backup made by a newer version of the app.",
   "settings.backup.restore.replaces":
-    "With --yes it stops the app and worker, replaces the database and the media folder, restarts them and waits until the app is healthy.",
+    "With --yes it stops the app and worker, replaces the database and the media folder, restarts them and waits until the app is healthy. Everyone must sign in again.",
   "settings.backup.restore.dry": "Make a fresh backup before you update the app.",
   "settings.backup.secret": "APP_SECRET and restores",
   "settings.backup.secret.body":
@@ -963,6 +966,8 @@ export const settingsMessages = {
   "settings.error.password_managed_by_environment":
     "This account's password is set in the server's environment. Change it there.",
   "settings.error.invalid_current_password": "The current password is not correct.",
+  "settings.error.too_many_attempts":
+    "Too many wrong passwords. Wait 15 minutes, or log out and sign in again.",
   "settings.error.image_in_use": "This image is used by articles. Remove it from them first.",
   "settings.error.too_many_generations":
     "Three images are already being generated. Wait for one to finish.",

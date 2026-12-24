@@ -1,4 +1,8 @@
-import { confidenceSchema, unpublishedArticlesSchema } from "@scp/shared/performance";
+import {
+  confidenceSchema,
+  EXPERIMENT_VERDICTS,
+  unpublishedArticlesSchema,
+} from "@scp/shared/performance";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../api/client.js";
@@ -59,6 +63,8 @@ export const pageRowSchema = z.object({
   previous: statsSchema,
   change: changeSchema,
   confidence: confidenceSchema,
+  /** The same rule the weekly refresh proposal uses, decided by the server. */
+  declining: z.boolean(),
   days_with_data: z.number(),
 });
 export type PageRow = z.infer<typeof pageRowSchema>;
@@ -117,7 +123,7 @@ export const beforeAfterSchema = z.object({
   window_days: z.number(),
   before: windowSchema,
   after: windowSchema,
-  /** Null when a window is not complete: show "window not complete yet", never a number. */
+  /** Null when a day of either window has no stored data: say so, never show a number. */
   change: z
     .object({
       clicks_abs: z.number(),
@@ -160,11 +166,14 @@ const diffSchema = z.object({ diff: z.number(), low: z.number(), high: z.number(
 export const resultsSchema = z.object({
   experiment: experimentSchema,
   measure: z.string(),
+  level: z.number(),
   groups: z.array(
     z.object({
       value: z.string(),
       articles: z.number(),
       low_confidence_articles: z.number(),
+      never_appeared: z.number(),
+      too_small: z.boolean(),
       clicks: spreadSchema,
       impressions: spreadSchema,
       is_reference: z.boolean(),
@@ -176,7 +185,7 @@ export const resultsSchema = z.object({
     waiting_for_data: z.number(),
     not_tagged: z.number(),
   }),
-  verdict: z.enum(["not_enough_data", "likely_higher", "likely_lower"]),
+  verdict: z.enum(EXPERIMENT_VERDICTS),
   reading: z.string(),
 });
 export type ExperimentResults = z.infer<typeof resultsSchema>;

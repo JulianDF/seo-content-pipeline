@@ -1,6 +1,7 @@
 import type { SignalFileFormat } from "@scp/shared/signals";
 import { parse as parseCsv } from "csv-parse/sync";
 import ExcelJS from "exceljs";
+import { IsolatedLimitError, runIsolated } from "../../lib/isolated.js";
 import { checkZipSize, ZipLimitError } from "../../lib/zip.js";
 
 /** A report read into a header row and data rows of equal width. All cells are trimmed text. */
@@ -21,6 +22,10 @@ export class FileParseError extends Error {
     this.name = "FileParseError";
   }
 }
+
+export const MAX_ROWS = 60_000;
+export const MAX_COLUMNS = 200;
+export const MAX_CELLS = 3_000_000;
 
 const DELIMITERS = [",", ";", "\t", "|"] as const;
 const HEADER_SCAN_ROWS = 10;
@@ -53,6 +58,8 @@ function tryParse(text: string, delimiter: string): string[][] | null {
       relax_quotes: true,
       skip_empty_lines: true,
       bom: true,
+      // One more than is allowed, so a file that is too long is refused and not cut.
+      to: MAX_ROWS + 1,
     }) as string[][];
   } catch {
     return null;
@@ -148,6 +155,25 @@ function modalWidth(rows: readonly string[][]): number {
   return modal;
 }
 
+/** The spreadsheet reader makes a cell object for each cell of a merged range. */
+const MAX_MERGED_CELLS = 200_000;
+
+/** Call it before filling rows up to the full width. */
+function checkTableSize(rows: number, columns: number): void {
+  if (rows > MAX_ROWS || columns > MAX_COLUMNS) {
+    throw new FileParseError(
+      "unreadable_file",
+      `The file is too large: at most ${MAX_ROWS} rows and ${MAX_COLUMNS} columns are read.`,
+    );
+  }
+  if (rows * columns > MAX_CELLS) {
+    throw new FileParseError(
+      "unreadable_file",
+      `The file is too large: at most ${MAX_CELLS} cells are read. Remove columns or split the file.`,
+    );
+  }
+}
+
 /**
  * Finds the header row among the first rows: the first row with at least two filled cells
  * that is not made only of numbers. Title lines above it are dropped. A file whose rows are
@@ -157,6 +183,7 @@ export function tableFromRows(format: SignalFileFormat, input: string[][]): Pars
   const rows = cleanCells(input);
   if (rows.length === 0) throw new FileParseError("empty_file", "The file has no rows.");
   const width = modalWidth(rows);
+  checkTableSize(rows.length, width);
 
   if (width < 2) {
     const flat = rows.map((r) => r.find((c) => c !== "") ?? "");
@@ -183,6 +210,7 @@ export function tableFromRows(format: SignalFileFormat, input: string[][]): Pars
   }
   const header = rows[headerIndex] as string[];
   const cols = Math.max(header.length, width);
+  checkTableSize(rows.length, cols);
   const columns = uniqueHeaders(Array.from({ length: cols }, (_, i) => header[i] ?? ""));
   const data = rows
     .slice(headerIndex + 1)
@@ -204,30 +232,53 @@ function cellText(value: ExcelJS.CellValue): string {
   return "";
 }
 
-export const MAX_XLSX_ROWS = 60_000;
-export const MAX_XLSX_COLUMNS = 200;
+function columnNumber(letters: string): number {
+  let n = 0;
+  for (const c of letters) n = n * 26 + (c.charCodeAt(0) - 64);
+  return n;
+}
+
+/** The number of cells in the merged ranges of a worksheet. */
+function mergedCells(xml: string): number {
+  let total = 0;
+  for (const m of xml.matchAll(/<mergeCell\s+ref="([A-Z]{1,3})(\d{1,7}):([A-Z]{1,3})(\d{1,7})"/g)) {
+    const [, c1 = "", r1, c2 = "", r2] = m;
+    total +=
+      (Math.abs(columnNumber(c2) - columnNumber(c1)) + 1) * (Math.abs(Number(r2) - Number(r1)) + 1);
+  }
+  return total;
+}
+
+/** Input rules of a sheet. The reader expands their ranges cell by cell, and nothing uses them. */
+const UNUSED_SHEET_PARTS = ["dataValidations"];
 
 async function xlsxRows(buffer: Buffer): Promise<string[][]> {
+  let merged = 0;
   try {
-    checkZipSize(buffer);
+    checkZipSize(buffer, (name, data) => {
+      if (name.startsWith("xl/worksheets/")) merged += mergedCells(data.toString("latin1"));
+    });
   } catch (err) {
     if (err instanceof ZipLimitError) throw new FileParseError("unreadable_file", err.message);
     throw err;
   }
+  if (merged > MAX_MERGED_CELLS) {
+    throw new FileParseError(
+      "unreadable_file",
+      `The spreadsheet is too large: its merged ranges cover more than ${MAX_MERGED_CELLS} cells.`,
+    );
+  }
   const wb = new ExcelJS.Workbook();
   try {
-    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer, {
+      ignoreNodes: UNUSED_SHEET_PARTS,
+    });
   } catch {
     throw new FileParseError("unreadable_file", "The spreadsheet could not be read.");
   }
   for (const sheet of wb.worksheets) {
     const out: string[][] = [];
-    if (sheet.rowCount > MAX_XLSX_ROWS || sheet.columnCount > MAX_XLSX_COLUMNS) {
-      throw new FileParseError(
-        "unreadable_file",
-        `The spreadsheet is too large: at most ${MAX_XLSX_ROWS} rows and ${MAX_XLSX_COLUMNS} columns are read.`,
-      );
-    }
+    checkTableSize(sheet.rowCount, sheet.columnCount);
     for (let r = 1; r <= sheet.rowCount; r += 1) {
       const row = sheet.getRow(r);
       if (!row.hasValues) continue;
@@ -240,20 +291,52 @@ async function xlsxRows(buffer: Buffer): Promise<string[][]> {
   throw new FileParseError("empty_file", "The spreadsheet has no data.");
 }
 
-/** Parses an uploaded report. Throws FileParseError. */
-export async function parseReport(filename: string, buffer: Buffer): Promise<ParsedTable> {
-  const format = fileFormat(filename);
-  if (format === "xlsx") {
-    if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
-      throw new FileParseError("unreadable_file", "The file is not a valid .xlsx workbook.");
-    }
-    return tableFromRows(format, await xlsxRows(buffer));
-  }
+async function readTable(format: SignalFileFormat, buffer: Buffer): Promise<ParsedTable> {
+  if (format === "xlsx") return tableFromRows(format, await xlsxRows(buffer));
   const text = decodeText(buffer);
   if (text.trim() === "") throw new FileParseError("empty_file", "The file has no rows.");
   const delimiter = sniffDelimiter(text, format === "tsv" ? "\t" : undefined);
   const rows = tryParse(text, delimiter);
   if (!rows)
     throw new FileParseError("unreadable_file", "The file could not be parsed as a table.");
+  checkTableSize(rows.length, 1);
   return tableFromRows(format, rows);
+}
+
+type ReadResult =
+  { table: ParsedTable } | { failure: { code: FileParseError["code"]; message: string } };
+
+/** What `parseReport` runs in its own process. */
+export async function readTableResult(
+  format: SignalFileFormat,
+  buffer: Buffer,
+): Promise<ReadResult> {
+  try {
+    return { table: await readTable(format, buffer) };
+  } catch (err) {
+    if (err instanceof FileParseError) return { failure: { code: err.code, message: err.message } };
+    throw err;
+  }
+}
+
+/** Parses an uploaded report in its own process. Throws FileParseError. */
+export async function parseReport(filename: string, buffer: Buffer): Promise<ParsedTable> {
+  const format = fileFormat(filename);
+  if (format === "xlsx" && (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b)) {
+    throw new FileParseError("unreadable_file", "The file is not a valid .xlsx workbook.");
+  }
+  let result: ReadResult;
+  try {
+    result = await runIsolated<ReadResult>(import.meta.url, "readTableResult", [format, buffer]);
+  } catch (err) {
+    if (err instanceof IsolatedLimitError) {
+      throw new FileParseError(
+        "unreadable_file",
+        "The file takes too much time or memory to read. Remove what is not needed or split it.",
+      );
+    }
+    throw err;
+  }
+  if ("failure" in result) throw new FileParseError(result.failure.code, result.failure.message);
+  return result.table;
 }

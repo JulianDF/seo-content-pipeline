@@ -37,6 +37,7 @@ import {
   getExperimentResults,
   listExperiments,
 } from "./experiments.js";
+import { missingDates } from "./gaps.js";
 import { lengthBands } from "./length-bands.js";
 import { PROPOSE_JOB, proposePayloadSchema, runProposeRefreshes } from "./refresh.js";
 import {
@@ -47,8 +48,10 @@ import {
   getRankingQueries,
   getSearchConsoleClient,
   type PagePerformance,
+  selectDeclining,
 } from "./service.js";
-import { confidenceFor } from "./stats.js";
+import { changeConfidence } from "./stats.js";
+import { getDataProperty, setDataProperty } from "./stored-data.js";
 import { runSync, SYNC_JOB, syncPayloadSchema } from "./sync.js";
 import { getUnpublishedArticles } from "./unpublished.js";
 
@@ -81,8 +84,17 @@ const mod: AppModule = {
     const user = { preHandler: guards.requireUser };
     const admin = { preHandler: guards.requireAdmin };
 
-    async function connectionView(siteId: string) {
+    /** The saved connection, and the property the stored rows came from (null without rows). */
+    async function connectionAnswer(siteId: string) {
       const d = await describeConnection({ db }, siteId, "search_console");
+      const property = typeof d?.config.property === "string" ? d.config.property : null;
+      return {
+        connection: connectionView(d),
+        data_property: await getDataProperty(db, siteId, property),
+      };
+    }
+
+    function connectionView(d: Awaited<ReturnType<typeof describeConnection>>) {
       if (!d) return null;
       return {
         property: typeof d.config.property === "string" ? d.config.property : "",
@@ -96,9 +108,9 @@ const mod: AppModule = {
 
     // ---- Connection ----
 
-    app.get("/api/performance/connection", user, async () => ({
-      connection: await connectionView(await ctx.getSiteId()),
-    }));
+    app.get("/api/performance/connection", user, async () =>
+      connectionAnswer(await ctx.getSiteId()),
+    );
 
     app.put("/api/performance/connection", admin, async (req, reply) => {
       const body = performanceConnectionInputSchema.safeParse(req.body);
@@ -132,6 +144,14 @@ const mod: AppModule = {
         }
         tested = true;
       }
+      const before = stored?.config.property;
+      const dataProperty = await getDataProperty(
+        db,
+        siteId,
+        typeof before === "string" ? before : null,
+      );
+      // Recorded before the connection changes, so the next sync can tell the data sets apart.
+      if (dataProperty !== null) await setDataProperty(db, siteId, dataProperty);
       await setConnection(ctx, siteId, "search_console", {
         config: { property, client_email: key.client_email },
         // Only the fields this tool uses are kept.
@@ -144,11 +164,24 @@ const mod: AppModule = {
         actorUserId: req.user?.id ?? null,
         data: { tested },
       });
-      return { connection: await connectionView(siteId) };
+      if (dataProperty !== null && dataProperty !== property) {
+        await ctx.enqueue({
+          siteId,
+          type: SYNC_JOB,
+          payload: { full: true },
+          subjectType: "site",
+          subjectId: siteId,
+          dedupe: true,
+          ...(req.user ? { createdBy: req.user.id } : {}),
+        });
+      }
+      return connectionAnswer(siteId);
     });
 
     app.delete("/api/performance/connection", admin, async (req, reply) => {
       const siteId = await ctx.getSiteId();
+      const { data_property: dataProperty } = await connectionAnswer(siteId);
+      if (dataProperty !== null) await setDataProperty(db, siteId, dataProperty);
       if (!(await deleteConnection(db, siteId, "search_console"))) {
         return reply.code(404).send({ error: "not_found" });
       }
@@ -237,13 +270,20 @@ const mod: AppModule = {
         return w.d > 0 ? Math.round((w.n / w.d) * 100) / 100 : null;
       };
       const first = perf[0];
+      const { previous, current } = first?.period ?? {};
+      const covered =
+        previous !== undefined &&
+        current !== undefined &&
+        (await missingDates(db, siteId, { start: previous.start, end: current.end })) === 0;
       return {
         connected,
         last_synced_at: await getLastSyncAt(db, siteId),
         data_end: dataEnd,
         period: first ? first.period : null,
         posts: perf.length,
-        confidence: confidenceFor([impressions, pImpr]),
+        confidence: covered
+          ? changeConfidence({ clicks: pClicks, impressions: pImpr }, { clicks, impressions })
+          : "low",
         totals: {
           clicks,
           impressions,
@@ -278,6 +318,7 @@ const mod: AppModule = {
       const siteId = await ctx.getSiteId();
       const days = q.data.days === 90 ? 90 : 28;
       const perf = await getPagePerformance(db, siteId, { days });
+      const declining = new Set(selectDeclining(perf).map((p) => p.wp_post_id));
       const key = sortKey[q.data.sort] as (p: PagePerformance) => number | string;
       const sign = q.data.dir === "asc" ? 1 : -1;
       perf.sort((a, b) => {
@@ -303,10 +344,14 @@ const mod: AppModule = {
       const byWp = new Map<number, (typeof linked)[number]>();
       for (const a of linked)
         if (a.wpPostId !== null && !byWp.has(a.wpPostId)) byWp.set(a.wpPostId, a);
-      // Bands come from the word counts of all the site's pushed new articles.
+      // Bands come from the published length of all the site's pushed new articles.
       const pushedNew = await db
-        .select({ id: articles.id, attributes: articles.attributes })
+        .select({ id: articles.id, words: wpPosts.wordCount })
         .from(articles)
+        .innerJoin(
+          wpPosts,
+          and(eq(wpPosts.siteId, articles.siteId), eq(wpPosts.wpId, articles.wpPostId)),
+        )
         .where(
           and(
             eq(articles.siteId, siteId),
@@ -314,12 +359,7 @@ const mod: AppModule = {
             sql`${articles.pushedAt} is not null`,
           ),
         );
-      const bands = lengthBands(
-        pushedNew.map((r) => ({
-          id: r.id,
-          words: typeof r.attributes.word_count === "number" ? r.attributes.word_count : null,
-        })),
-      );
+      const bands = lengthBands(pushedNew);
       return {
         pages: pageRows.map((p) => {
           const a = byWp.get(p.wp_id);
@@ -343,6 +383,7 @@ const mod: AppModule = {
             previous: p.previous,
             change: p.change,
             confidence: p.confidence,
+            declining: declining.has(p.wp_post_id),
             days_with_data: p.days_with_data,
           };
         }),

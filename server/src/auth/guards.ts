@@ -36,7 +36,7 @@ export function createGuards(deps: { db: Db; config: Config }): Guards {
       return false;
     }
     req.user = resolved.user;
-    if (resolved.renewed) setSessionCookie(reply, config, token);
+    if (resolved.renewedUntil) setSessionCookie(reply, config, token, resolved.renewedUntil);
     return true;
   }
 

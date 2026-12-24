@@ -1,4 +1,5 @@
 import sanitizeHtml from "sanitize-html";
+import { parseXml, walk } from "../../lib/html-parse.js";
 
 /**
  * SVG sanitiser for brand logos. It is an allowlist: only the shapes, paths, groups, gradients,
@@ -128,15 +129,76 @@ const MAX_ELEMENTS = 3000;
 const MAX_USE = 20;
 const MAX_DIMENSION = 100_000;
 const ID = /^[A-Za-z_][\w.:-]{0,63}$/;
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+// Every pattern here must run in linear time: no two repeats that can match the same characters.
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]*$/;
 const NUMBER_LIST = /^[0-9eE+\-.,\s]*$/;
-const TRANSFORM =
-  /^(?:\s*(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([0-9eE+\-.,\s]*\)\s*,?)*$/;
+const ONE_TRANSFORM =
+  /\s*(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([0-9eE+\-.,\s]*\)\s*,?/y;
 const KEYWORDS = /^[A-Za-z-]+$/;
 const COLOR_FN = /^(?:rgb|rgba|hsl|hsla)\([0-9eE+\-.,%\s/]*\)$/;
-const LENGTH_OR_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:px|%)?$/;
+const LENGTH_OR_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:px|%)?$/;
 const DASH = /^[0-9eE+\-.,%\spx]*$/;
+
+/** Reads one transform function after another, without going back. */
+function isTransformList(value: string): boolean {
+  let end = 0;
+  while (end < value.length) {
+    ONE_TRANSFORM.lastIndex = end;
+    if (!ONE_TRANSFORM.test(value)) return false;
+    end = ONE_TRANSFORM.lastIndex;
+  }
+  return true;
+}
+
+/** Whether only an XML declaration, comments and space come before the root `<svg>` tag. */
+function startsWithSvg(text: string): boolean {
+  let rest = text.trimStart();
+  if (/^<\?xml/i.test(rest)) {
+    const end = rest.indexOf(">");
+    if (end < 0 || rest[end - 1] !== "?") return false;
+    rest = rest.slice(end + 1).trimStart();
+  }
+  let at = 0;
+  while (rest.startsWith("<!--", at)) {
+    const end = rest.indexOf("-->", at + 4);
+    if (end < 0) return false;
+    at = end + 3;
+    while (/\s/.test(rest.charAt(at))) at += 1;
+  }
+  return /^<svg[\s>]/i.test(rest.slice(at, at + 5));
+}
+
+/**
+ * Refuses a `<use>` that points at something with a `<use>` in it (or at itself): each level can
+ * multiply what has to be drawn.
+ */
+function refuseNestedUse(svg: string): void {
+  const doc = parseXml(svg);
+  if (!doc) throw new SvgError("The SVG is nested too deeply.");
+  const withUse = new Set<string>();
+  const targets = new Set<string>();
+  const openIds: string[] = [];
+  walk(
+    doc,
+    (n) => {
+      if (!("attribs" in n)) return undefined;
+      openIds.push(n.attribs.id ?? "");
+      if (n.name === "use") {
+        for (const id of openIds) withUse.add(id);
+        targets.add((n.attribs["xlink:href"] ?? "").slice(1));
+      }
+      return undefined;
+    },
+    (n) => {
+      if ("attribs" in n) openIds.pop();
+    },
+  );
+  withUse.delete("");
+  for (const id of targets) {
+    if (withUse.has(id)) throw new SvgError("Nested <use> elements are not allowed.");
+  }
+}
 
 /** `url(#id)` is the only functional reference allowed. */
 function onlyInternalUrls(value: string): boolean {
@@ -190,7 +252,7 @@ function cleanValue(name: string, raw: string): string | null {
       return NUMBER_LIST.test(value) ? value : null;
     case "transform":
     case "gradientTransform":
-      return TRANSFORM.test(value) ? value : null;
+      return isTransformList(value) ? value : null;
     case "href":
     case "xlink:href":
       return /^#[A-Za-z_][\w.:-]*$/.test(value) ? value : null;
@@ -281,7 +343,7 @@ export function sanitizeSvg(input: Uint8Array): CleanSvg {
   if (/<!\s*(DOCTYPE|ENTITY|ELEMENT|ATTLIST)/i.test(text) || text.includes("<![CDATA[")) {
     throw new SvgError("The SVG uses a DOCTYPE, entity or CDATA section, which is not allowed.");
   }
-  if (!/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(text)) {
+  if (!startsWithSvg(text)) {
     throw new SvgError("The file does not start with an <svg> element.");
   }
 
@@ -324,6 +386,7 @@ export function sanitizeSvg(input: Uint8Array): CleanSvg {
     },
   });
 
+  if (c.use > 0) refuseNestedUse(clean);
   if (c.roots !== 1) throw new SvgError("The file does not contain an <svg> element.");
   if (c.shapes === 0) {
     throw new SvgError(

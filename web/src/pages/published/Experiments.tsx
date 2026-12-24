@@ -239,6 +239,8 @@ function Results({ id, state }: { id: string; state: ListState }) {
             <span className="num">{formatNumber(g.articles)}</span>
             <span className={s.small}>
               {need > 0 ? t("published.exp.needs", { count: need }) : t("published.exp.enough")}
+              {g.never_appeared > 0 &&
+                ` \u00b7 ${t("published.exp.neverAppeared", { count: g.never_appeared })}`}
               {g.low_confidence_articles > 0 &&
                 ` \u00b7 ${t("published.exp.lowConf", { count: g.low_confidence_articles })}`}
             </span>
@@ -270,10 +272,10 @@ function Results({ id, state }: { id: string; state: ListState }) {
             <span className="num">{signed(g.vs_reference.clicks.diff)}</span>
             <span className={s.small}>
               {t("published.exp.interval", {
-                diff: "",
+                level: formatNumber(r.level),
                 low: signed(g.vs_reference.clicks.low),
                 high: signed(g.vs_reference.clicks.high),
-              }).replace(/^\s*\(/, "(")}
+              })}
             </span>
           </span>
         ) : (

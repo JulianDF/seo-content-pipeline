@@ -290,33 +290,37 @@ function registerRoutes(
     const profile = await getSiteProfile(db, siteId);
     const pv = await getCurrentVersion(db, siteId);
     const writer = await getSetting(db, siteId, "writer_settings");
-    const [row] = await db
-      .insert(articles)
-      .values({
+    const { row, job } = await db.transaction(async (tx) => {
+      const exec = tx as unknown as Db;
+      const [row] = await tx
+        .insert(articles)
+        .values({
+          siteId,
+          kind: "new",
+          title: b.data.title,
+          targetKeyword: b.data.target_keyword ?? "",
+          // An article's own language wins; null or left out means the site's.
+          language: b.data.language ?? profile.language,
+          playbookVersionId: pv.id,
+          attributes: {
+            target_word_count: b.data.target_words ?? writer.default_words,
+            ...(b.data.writer_notes ? { writer_notes: b.data.writer_notes } : {}),
+            ...(b.data.angle ? { brief_angle: b.data.angle } : {}),
+            ...(b.data.language ? { language_override: b.data.language } : {}),
+          },
+        })
+        .returning();
+      if (!row) throw new Error("article insert returned no row");
+      const job = await enqueueWrite(siteId, row.id, req.user?.id, exec);
+      await recordEvent(tx, {
         siteId,
-        kind: "new",
-        title: b.data.title,
-        targetKeyword: b.data.target_keyword ?? "",
-        // An article's own language wins; null or left out means the site's.
-        language: b.data.language ?? profile.language,
-        playbookVersionId: pv.id,
-        attributes: {
-          target_word_count: b.data.target_words ?? writer.default_words,
-          ...(b.data.writer_notes ? { writer_notes: b.data.writer_notes } : {}),
-          ...(b.data.angle ? { brief_angle: b.data.angle } : {}),
-          ...(b.data.language ? { language_override: b.data.language } : {}),
-        },
-      })
-      .returning();
-    if (!row) throw new Error("article insert returned no row");
-    const job = await enqueueWrite(siteId, row.id, req.user?.id);
-    await recordEvent(db, {
-      siteId,
-      type: "article.created",
-      subjectType: "article",
-      subjectId: row.id,
-      actorUserId: req.user?.id ?? null,
-      data: { source: "manual", job_id: job.id },
+        type: "article.created",
+        subjectType: "article",
+        subjectId: row.id,
+        actorUserId: req.user?.id ?? null,
+        data: { source: "manual", job_id: job.id },
+      });
+      return { row, job };
     });
     return reply.code(202).send({ id: row.id, job_id: job.id });
   });
@@ -1511,28 +1515,33 @@ function registerRoutes(
   app.post("/api/articles/:id/unarchive", pre, async (req, reply) => {
     const l = await load(req, reply);
     if (!l) return;
-    if (l.article.status !== "archived") {
-      return reply.code(409).send({ error: "not_archived", status: l.article.status });
-    }
-    // Not `wpPostId`: it is cleared when another WordPress site is connected.
-    const status: ArticleStatus = l.article.pushedAt
-      ? "pushed"
-      : l.article.currentVersionId
-        ? "review"
-        : "failed";
-    await db
-      .update(articles)
-      .set({ status, updatedAt: new Date() })
-      .where(and(eq(articles.id, l.article.id), eq(articles.siteId, l.siteId)));
-    await recordEvent(db, {
-      siteId: l.siteId,
-      type: "article.unarchived",
-      subjectType: "article",
-      subjectId: l.article.id,
-      actorUserId: req.user?.id ?? null,
-      data: { to_status: status },
+    const result = await db.transaction(async (tx) => {
+      const article = await lockArticle(tx, l.siteId, l.article.id);
+      if (article?.status !== "archived") return { ok: false as const, status: article?.status };
+      // Not `wpPostId`: it is cleared when another WordPress site is connected.
+      const status: ArticleStatus = article.pushedAt
+        ? "pushed"
+        : article.currentVersionId
+          ? "review"
+          : "failed";
+      await tx
+        .update(articles)
+        .set({ status, updatedAt: new Date() })
+        .where(and(eq(articles.id, article.id), eq(articles.siteId, l.siteId)));
+      await recordEvent(tx, {
+        siteId: l.siteId,
+        type: "article.unarchived",
+        subjectType: "article",
+        subjectId: article.id,
+        actorUserId: req.user?.id ?? null,
+        data: { to_status: status },
+      });
+      return { ok: true as const, status };
     });
-    return { status };
+    if (!result.ok) {
+      return reply.code(409).send({ error: "not_archived", status: result.status });
+    }
+    return { status: result.status };
   });
 
   // ---- export ----

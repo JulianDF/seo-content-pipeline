@@ -77,7 +77,7 @@ export function Events() {
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : q.isError ? (
+      ) : q.isError && !q.data ? (
         <Banner
           tone="danger"
           title={t("settings.notif.loadFailed")}
@@ -90,7 +90,7 @@ export function Events() {
           {describeError(q.error)}
         </Banner>
       ) : (
-        <EventsForm key={JSON.stringify(q.data.settings)} initial={q.data.settings} />
+        <EventsForm initial={q.data.settings} />
       )}
     </Group>
   );
@@ -100,7 +100,9 @@ function EventsForm({ initial }: { initial: NotificationSettings }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { run, pending } = useAction();
-  const [draft, setDraft] = useState<NotificationSettings>(initial);
+  // Only what was changed here is held, so the rest follows what is stored.
+  const [edits, setEdits] = useState<Partial<NotificationSettings>>({});
+  const draft: NotificationSettings = { ...initial, ...edits };
   // Ticking a box off and on again reorders a list; the order means nothing.
   const comparable = (v: NotificationSettings) =>
     JSON.stringify({
@@ -112,10 +114,13 @@ function EventsForm({ initial }: { initial: NotificationSettings }) {
   useUnsaved(dirty);
 
   function toggle(channel: "email_kinds" | "webhook_kinds", kind: NotificationKind, on: boolean) {
-    setDraft((d) => ({
-      ...d,
-      [channel]: on ? [...new Set([...d[channel], kind])] : d[channel].filter((k) => k !== kind),
-    }));
+    setEdits((e) => {
+      const list = e[channel] ?? initial[channel];
+      return {
+        ...e,
+        [channel]: on ? [...new Set([...list, kind])] : list.filter((k) => k !== kind),
+      };
+    });
   }
 
   async function save() {
@@ -123,6 +128,8 @@ function EventsForm({ initial }: { initial: NotificationSettings }) {
       title: t("settings.notif.saveFailed"),
     });
     if (res.ok) {
+      qc.setQueryData(qk.settings.item("notification-settings"), res.value);
+      setEdits({});
       toast.show({ tone: "success", title: t("settings.notif.saved") });
       void qc.invalidateQueries({ queryKey: qk.settings.item("notification-settings") });
     }
@@ -196,7 +203,7 @@ function EventsForm({ initial }: { initial: NotificationSettings }) {
         help={t("settings.notif.digest.help")}
         value={draft.digest}
         onChange={(v) =>
-          setDraft((d) => ({ ...d, digest: v === "hourly" ? "hourly" : "immediate" }))
+          setEdits((e) => ({ ...e, digest: v === "hourly" ? "hourly" : "immediate" }))
         }
         options={[
           { value: "immediate", label: t("settings.notif.digest.immediate") },

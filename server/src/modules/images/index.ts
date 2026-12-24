@@ -8,11 +8,12 @@ import {
   imagePatchSchema,
   imageSuggestQuerySchema,
 } from "@scp/shared/images";
-import { and, count, desc, eq, ilike, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, ne, or, type SQL, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { articles, images, jobs } from "../../db/schema.js";
 import { toJobView } from "../../http/routes/jobs.js";
+import { enqueueLimited } from "../../jobs/queue.js";
 import { PermanentJobError, registerHandler } from "../../jobs/runner.js";
 import { embeddingsAvailable } from "../../lib/embeddings.js";
 import { recordEvent } from "../../lib/events.js";
@@ -377,20 +378,6 @@ function registerRoutes(app: FastifyInstance, ctx: RouteContext): void {
         message: imageUnavailableMessage(status.problem),
       });
     }
-    // Generation costs money per image, so an editor cannot queue an unlimited number.
-    const [active] = await ctx.db
-      .select({ n: count() })
-      .from(jobs)
-      .where(
-        and(
-          eq(jobs.siteId, siteId),
-          eq(jobs.type, "images.generate"),
-          inArray(jobs.status, ["queued", "running"]),
-        ),
-      );
-    if ((active?.n ?? 0) >= MAX_ACTIVE_GENERATIONS) {
-      return reply.code(429).send({ error: "too_many_generations", limit: MAX_ACTIVE_GENERATIONS });
-    }
     const target = generateTargetOf(b.data);
     if (target) {
       const [article] = await ctx.db
@@ -400,18 +387,26 @@ function registerRoutes(app: FastifyInstance, ctx: RouteContext): void {
         .limit(1);
       if (!article) return reply.code(404).send({ error: "article_not_found" });
     }
-    const job = await ctx.enqueue({
-      siteId,
-      type: "images.generate",
-      payload: {
-        prompt: b.data.prompt,
-        ...(target ? { articleId: target.article_id, slot: target.slot } : {}),
-        ...(target?.section_key ? { sectionKey: target.section_key } : {}),
-        ...(b.data.size ? { size: b.data.size } : {}),
+    // Generation costs money per image, so an editor cannot queue an unlimited number.
+    const job = await enqueueLimited(
+      ctx.db,
+      {
+        siteId,
+        type: "images.generate",
+        payload: {
+          prompt: b.data.prompt,
+          ...(target ? { articleId: target.article_id, slot: target.slot } : {}),
+          ...(target?.section_key ? { sectionKey: target.section_key } : {}),
+          ...(b.data.size ? { size: b.data.size } : {}),
+        },
+        maxAttempts: 2,
+        ...(req.user ? { createdBy: req.user.id } : {}),
       },
-      maxAttempts: 2,
-      ...(req.user ? { createdBy: req.user.id } : {}),
-    });
+      MAX_ACTIVE_GENERATIONS,
+    );
+    if (!job) {
+      return reply.code(429).send({ error: "too_many_generations", limit: MAX_ACTIVE_GENERATIONS });
+    }
     return reply.code(202).send({ job: toJobView(job), target });
   });
 

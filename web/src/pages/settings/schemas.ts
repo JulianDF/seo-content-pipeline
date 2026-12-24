@@ -339,6 +339,8 @@ export const performanceConnectionSchema = z.object({
       last_error: z.string().nullable(),
     })
     .nullable(),
+  /** The property the stored data came from: null without data, "" when it is not known. */
+  data_property: z.string().nullable(),
 });
 export type PerformanceConnection = NonNullable<
   z.infer<typeof performanceConnectionSchema>["connection"]
