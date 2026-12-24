@@ -1,6 +1,6 @@
 # SEO Content Pipeline
 
-This self-hosted application helps editorial teams turn audience research into WordPress drafts. One model writes, a second reviews the draft for SEO and a third pass edits it. A person picks the brief and approves the final article.
+This self-hosted application helps editorial teams turn audience research into WordPress drafts. One model writes, a second reviews the draft for SEO and a third pass edits it. A person picks the brief and approves the final article. It is in production for a publisher.
 
 [Watch the walkthrough](https://julianfeder.me/work/sparks-content-pipeline/) · [Run locally](#quick-start) · [Testing](#development) · [Deployment limits](#status-and-limits)
 
@@ -38,6 +38,10 @@ A person can edit an idea before writing starts, so changes to the brief come be
 ### Validation and deployment
 
 The [writer evaluation](evals/README.md) compares prompts and models on six invented cases. Its rubric scores are given by a model, and no quality results from it are published yet. An offline provider with canned answers checks that the evaluation runs, not how good the writing is. Development checks exercised the Anthropic adapter and the WordPress connector (with Yoast SEO) against real services. The Search Console connector was tested only against a local mock server. See [Status and limits](#status-and-limits).
+
+### My role
+
+I made all the product decisions and devised the business logic. The engineering was done with coding agents, and I tested and reviewed the result.
 
 ## What it does
 
