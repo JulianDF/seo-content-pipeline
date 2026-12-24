@@ -5,7 +5,7 @@
 - `queryClient.ts`: 4xx errors are not retried, network and 5xx errors are retried twice. Queries are fresh for 30 s. Mutations never retry on their own.
 - `errors.ts`: `errorMessage(err)` gives a sentence (looks up `apiError.<code>` in the messages file first). `useApiErrorToast()` is the convention for mutation errors: a persistent error toast, with Retry when you pass `retry`.
 - `keys.ts`: every query key comes from `qk`. Shape: `[domain]`, `[domain, "list", filters]`, `[domain, "detail", id]`, `[domain, name]`. After a mutation, invalidate `qk.<domain>.all()` and, if a count changed, `qk.nav.counts()`.
-- `jobs.ts`: `useJob(id)` polls every 2 s until a terminal state; `useJobActions(id)` gives retry and cancel; `useTrackedJob(key)` remembers a job id in sessionStorage so progress survives navigation and reloads. Render progress with `<JobProgress jobId title steps>` from `ui/`.
+- `jobs.ts`: `useJob(id)` polls every 2 s until a terminal state or a 4xx answer, more slowly after errors and not in a hidden tab; `useJobActions(id)` gives retry and cancel; `useTrackedJob(key)` remembers a job id in sessionStorage so progress survives navigation and reloads. Render progress with `<JobProgress jobId title steps>` from `ui/`.
 - `navCounts.ts`: `useNavCounts()` feeds the counts in the navigation. Add your page's source there.
 
 ```ts

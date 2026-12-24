@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { MAX_TOKENS_CEILING, maxTokensFor, THINKING_HEADROOM_TOKENS } from "../src/llm/defaults.js";
 import {
   LlmAbortedError,
   ProviderAuthError,
@@ -11,10 +12,7 @@ import {
 import {
   type AnthropicClientLike,
   createAnthropicAdapter,
-  MAX_TOKENS_CEILING,
   mapAnthropicError,
-  maxTokensFor,
-  THINKING_HEADROOM_TOKENS,
 } from "../src/llm/providers/anthropic.js";
 
 const KEY = "sk-ant-test-key-9999";
@@ -83,6 +81,7 @@ function stub(replies: (Anthropic.Message | Error)[]) {
       keys.push(key);
       return client;
     },
+    resendDelayMs: 0,
   });
   return { adapter, calls, keys };
 }
@@ -322,7 +321,14 @@ describe("anthropic adapter", () => {
     expect(res).toEqual({
       text: "Answer",
       citations: [{ url: "https://a.test/1", title: "One", snippet: "c" }],
-      usage: { inputTokens: 30, outputTokens: 6, cachedInputTokens: 0, cacheWriteTokens: 0 },
+      usage: {
+        inputTokens: 30,
+        outputTokens: 6,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 0,
+        largestInputTokens: 20,
+        searches: 0,
+      },
       stopReason: "end",
     });
   });
@@ -415,7 +421,8 @@ describe("anthropic adapter", () => {
     expect(bad.message).toContain("HTTP 400");
     expect(bad.message).not.toContain(KEY);
 
-    const { adapter } = stub([new Anthropic.RateLimitError(429, {}, "slow down", h)]);
+    const limited = () => new Anthropic.RateLimitError(429, {}, "slow down", h);
+    const { adapter } = stub([limited(), limited(), limited()]);
     await expect(
       adapter.generateText(ctx, {
         cacheableSystem: false,

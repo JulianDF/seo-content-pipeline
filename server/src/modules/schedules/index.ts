@@ -3,6 +3,7 @@ import { z } from "zod";
 import { schedules } from "../../db/schema.js";
 import { recordEvent } from "../../lib/events.js";
 import { invalidRequest } from "../../lib/validation.js";
+import { PAID_JOB_TYPES, replyIfUsageLimitReached } from "../../llm/limit-guard.js";
 import {
   enqueueSchedule,
   MIN_USER_INTERVAL_SECONDS,
@@ -87,7 +88,13 @@ const mod: AppModule = {
         .where(and(eq(schedules.siteId, siteId), eq(schedules.key, params.data.key)))
         .limit(1);
       if (!row) return reply.code(404).send({ error: "not_found" });
-      const job = await enqueueSchedule(ctx, siteId, row);
+      if (
+        PAID_JOB_TYPES.includes(row.jobType) &&
+        (await replyIfUsageLimitReached(db, siteId, reply))
+      ) {
+        return reply;
+      }
+      const job = await enqueueSchedule(db, siteId, row);
       await recordEvent(db, {
         siteId,
         type: "schedule.run_requested",

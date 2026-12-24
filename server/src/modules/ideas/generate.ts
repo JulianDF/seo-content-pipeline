@@ -1,16 +1,17 @@
 import { type IdeaEvidence, type SearchIntent, searchIntentSchema } from "@scp/shared/ideas";
 import type { ClusterTerm } from "@scp/shared/signals";
 import { textDirection } from "@scp/shared/site-profile";
-import { and, eq, gte, inArray, or } from "drizzle-orm";
+import { and, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../../db/client.js";
-import { embeddings, ideas } from "../../db/schema.js";
+import { embeddings, events, ideas, topicClusters } from "../../db/schema.js";
 import { type JobContext, PermanentJobError } from "../../jobs/runner.js";
 import { embeddingsAvailable, upsertEmbeddings } from "../../lib/embeddings.js";
 import { recordEvent } from "../../lib/events.js";
 import { roleUsable } from "../../lib/roles.js";
 import { UNTRUSTED_CONTENT_RULES, wrapUntrusted } from "../../lib/untrusted.js";
 import { getSetting } from "../../settings/store.js";
+import { withMoreRoom } from "../articles/model-errors.js";
 import { getIdeaGuidance } from "../learning/notes.js";
 import { findRankingOverlap, loadRankingIndex } from "../performance/service.js";
 import { getActiveRules, renderRulesForPrompt } from "../playbook/store.js";
@@ -97,11 +98,11 @@ type Candidate = {
   keyword: string;
   secondary: string[];
   intent: SearchIntent;
-  /** Index into the sources list. */
-  source: number;
-  rationale: string;
+  /** The cluster and its data as they were when the idea was made: a retry may find others. */
+  evidence: IdeaEvidence;
   score: number;
 };
+type Kept = Exclude<Decision, { action: "drop" }>;
 
 type Existing = {
   id: string;
@@ -309,12 +310,12 @@ function rankScore(source: Source, keyword: string, language: string): number {
 
 const IDEA_RULE_CATEGORIES: ReadonlySet<string> = new Set(["intent", "meta"]);
 
-function buildSystem(language: string): string {
+export function buildSystem(language: string): string {
   const langName = displayLanguage(language);
   const dir = textDirection(language);
-  return `You are an editorial strategist who proposes article ideas for a website. A human editor reviews every idea, so each one must be specific, useful to readers and backed by the audience data you are given.
+  return `You are an editorial strategist who proposes article ideas for a website. A human editor reviews every idea. Base each one on the audience data you are given.
 
-Language: write every title, angle, keyword and rationale in ${langName} (BCP 47 tag: ${language}), in the script and spelling that native readers use. Phrase keywords the way people type them into a search engine in that language; do not translate them into English or transliterate them. The text direction is ${dir}: do not insert direction marks or reorder words by hand.
+Language: write every title, angle, keyword and rationale in ${langName} (BCP 47 tag: ${language}), in the script and spelling that native readers use. Do not translate keywords into English or transliterate them. The text direction is ${dir}: do not insert direction marks or reorder words by hand.
 
 For each idea:
 - title: a headline for one article.
@@ -452,7 +453,6 @@ export function pickDiverse<T>(
 function normalise(
   raw: z.infer<typeof candidatesOutput>,
   group: readonly Source[],
-  base: number,
   language: string,
   index: VolumeIndex,
 ): Candidate[] {
@@ -488,16 +488,16 @@ function normalise(
     const facts = volumeFacts(keyword, index, language);
     // Only the technical cleanup of stray braces runs here; the wording is the model's.
     const modelRationale = clipClean(r.rationale, 300);
+    const rationale = [modelRationale, evidenceSentence(facts, source)]
+      .filter((x) => x !== "")
+      .join(" ");
     out.push({
       title,
       angle: clipClean(r.angle, 800),
       keyword,
       secondary,
       intent: r.intent,
-      source: base + local,
-      rationale: [modelRationale, evidenceSentence(facts, source)]
-        .filter((x) => x !== "")
-        .join(" "),
+      evidence: evidenceFor({ title, keyword, secondary, rationale }, source, language),
       score: rankScore(source, keyword, language),
     });
   }
@@ -505,10 +505,9 @@ function normalise(
 }
 
 function evidenceFor(
-  c: Candidate,
+  c: Pick<Candidate, "title" | "keyword" | "secondary"> & { rationale: string },
   s: Source,
   language: string,
-  similar: IdeaEvidence["similar_posts"],
 ): IdeaEvidence {
   const focus = tokenSet([c.title, c.keyword, ...c.secondary].join(" "), language);
   const scored = s.terms
@@ -531,16 +530,13 @@ function evidenceFor(
       0,
       matchingQuestions.length > 0 ? 5 : 3,
     ),
-    similar_posts: similar,
+    similar_posts: [],
     rationale: c.rationale,
     estimated: s.estimated,
   };
 }
 
-function withOverlap(
-  evidence: IdeaEvidence,
-  d: Exclude<Decision, { action: "drop" }>,
-): IdeaEvidence {
+function withOverlap(evidence: IdeaEvidence, d: Kept): IdeaEvidence {
   if (d.action !== "refresh" || !d.overlap) return evidence;
   return {
     ...evidence,
@@ -590,7 +586,7 @@ export async function runGenerate(
   const settings = await getSetting(db, siteId, "ideas_settings");
   const profile = await getSiteProfile(db, siteId);
   const language = profile.language;
-  const requested = Math.min(
+  const wanted = Math.min(
     jc.payload.count ?? Math.min(settings.backlog_target, settings.per_run_max),
     settings.per_run_max,
   );
@@ -621,7 +617,8 @@ export async function runGenerate(
   if (!(await roleUsable(app, siteId, "writing"))) {
     throw new PermanentJobError(IDEAS_NOT_CONFIGURED_MESSAGE, "writing_not_configured");
   }
-  sources = sources.slice(0, Math.max(CLUSTERS_PER_CALL, requested));
+  const allSources = sources;
+  sources = sources.slice(0, Math.max(CLUSTERS_PER_CALL, wanted));
 
   const posts = await listSyncedPosts(db, siteId, { limit: MAX_POSTS });
   const existing = await loadExisting(db, siteId);
@@ -653,31 +650,67 @@ export async function runGenerate(
   // ---- Generate candidates, one structured call per small group of clusters ----
   const llm = app.llm({ siteId, jobId: jc.job.id });
   const system = buildSystem(language);
-  const groupCount = Math.ceil(sources.length / CLUSTERS_PER_CALL);
-  const ask = Math.min(
-    MAX_ASKED_PER_CALL,
-    Math.max(2, Math.ceil((requested * OVERSAMPLE) / groupCount)),
-  );
+  // Which clusters go into which call is stored, so a retry after the clusters or the settings
+  // changed neither mixes them up nor asks for a cluster twice.
+  const plan = await step("plan", async () => {
+    const groupCount = Math.ceil(sources.length / CLUSTERS_PER_CALL);
+    return {
+      requested: wanted,
+      ask: Math.min(MAX_ASKED_PER_CALL, Math.max(2, Math.ceil((wanted * OVERSAMPLE) / groupCount))),
+      groups: Array.from({ length: groupCount }, (_, g) =>
+        sources
+          .slice(g * CLUSTERS_PER_CALL, (g + 1) * CLUSTERS_PER_CALL)
+          .map((s) => ({ id: s.id, name: s.name })),
+      ),
+    };
+  });
+  const { requested, ask } = plan;
   const volumeIndex = buildVolumeIndex(sources, language);
   const raw: Candidate[] = [];
-  for (let g = 0; g < groupCount; g += 1) {
-    const base = g * CLUSTERS_PER_CALL;
-    const group = sources.slice(base, base + CLUSTERS_PER_CALL);
+  for (const [g, planned] of plan.groups.entries()) {
     const made = await step(`candidates:${g}`, async () => {
-      const out = await llm.generateObject({
-        role: "writing",
-        schema: candidatesOutput,
-        schemaName: "article_ideas",
-        maxOutputTokens: 8000,
-        signal: jc.signal,
-        system,
-        messages: [{ role: "user", content: buildUser(gathered, group, ask) }],
-      });
-      return normalise(out.object, group, base, language, volumeIndex);
+      // A rebuild may have replaced the clusters since the plan was made.
+      const group = planned.flatMap(
+        (p) =>
+          allSources.find((s) => s.id === p.id && s.name === p.name) ??
+          allSources.find((s) => s.name === p.name) ??
+          [],
+      );
+      const ideasMade =
+        group.length === 0
+          ? []
+          : normalise(
+              (
+                await withMoreRoom(8000, (maxOutputTokens) =>
+                  llm.generateObject({
+                    role: "writing",
+                    schema: candidatesOutput,
+                    schemaName: "article_ideas",
+                    maxOutputTokens,
+                    signal: jc.signal,
+                    system,
+                    messages: [{ role: "user", content: buildUser(gathered, group, ask) }],
+                  }),
+                )
+              ).object,
+              group,
+              language,
+              volumeIndex,
+            );
+      // Checked inside the step: a stored empty answer would make every retry fail.
+      if (g === plan.groups.length - 1 && raw.length + ideasMade.length === 0) {
+        throw new Error("The model returned no usable ideas.");
+      }
+      return ideasMade;
     });
+    if (made.some((c) => !c.evidence)) {
+      throw new PermanentJobError(
+        "This run was started by an earlier version of the app. Start a new one.",
+        "outdated_run",
+      );
+    }
     raw.push(...made);
   }
-  if (raw.length === 0) throw new Error("The model returned no usable ideas.");
 
   // Rank by cluster score weighted by how well the keyword matches the cluster's top terms.
   const ranked = raw
@@ -773,7 +806,7 @@ export async function runGenerate(
           const c = ranked[m.cand];
           return `${n}\tA: ${c ? `${c.title} [${c.keyword}]` : ""}\tB: ${label(m)}`;
         });
-        const out = await app.llm({ siteId, jobId: jc.job.id }).generateObject({
+        const out = await llm.generateObject({
           role: "fast",
           schema: judgeOutput,
           schemaName: "duplicate_judgement",
@@ -788,55 +821,64 @@ export async function runGenerate(
           ],
         });
         return out.object.pairs
-          .filter((p) => p.same && p.id >= 0 && p.id < border.length)
-          .map((p) => p.id);
+          .filter((p) => p.same)
+          .flatMap((p) => border[p.id] ?? [])
+          .map(pairKey);
       });
-      for (const n of same) {
-        const m = border[n];
-        if (m) judgedSame.add(pairKey(m));
-      }
+      for (const key of same) judgedSame.add(key);
     }
   }
 
-  const refreshPostIds = new Set(
-    existing
-      .filter(
-        (e) =>
-          e.kind === "refresh" &&
-          e.refreshPostId &&
-          (e.status === "open" || e.status === "accepted"),
-      )
-      .map((e) => e.refreshPostId as string),
-  );
-  const byMeaning = resolveCandidates(ranked.length, matches, { mode, judgedSame, refreshPostIds });
-  // Second check: a keyword an existing post already ranks for. Without Search Console data the
-  // index is empty and every decision stays as it is.
-  const rankings = await loadRankingIndex(db, siteId);
-  const decisions = applyRankingOverlap(
-    byMeaning,
-    ranked.map((c) => findRankingOverlap(rankings, c.keyword)),
-    { refreshPostIds, knownPostIds: new Set(posts.map((p) => p.id)) },
-  );
-  const dropped = decisions.filter((d) => d.action === "drop").length;
-  const kept = ranked
-    .map((c, i) => ({ c, d: decisions[i] as Decision }))
-    .filter(
-      (x): x is { c: Candidate; d: Exclude<Decision, { action: "drop" }> } => x.d.action !== "drop",
+  // Stored, so that the refresh angles below still belong to the same ideas after a retry.
+  const choice = await step("choose", async () => {
+    const refreshPostIds = new Set(
+      existing
+        .filter(
+          (e) =>
+            e.kind === "refresh" &&
+            e.refreshPostId &&
+            (e.status === "open" || e.status === "accepted"),
+        )
+        .map((e) => e.refreshPostId as string),
     );
-  const openPerCluster = new Map<string, number>();
-  for (const e of existing) {
-    if (e.status !== "open" || !e.clusterId) continue;
-    openPerCluster.set(e.clusterId, (openPerCluster.get(e.clusterId) ?? 0) + 1);
-  }
-  const chosen = pickDiverse(
-    kept,
-    requested,
-    (x) => {
-      const s = sources[x.c.source];
-      return s?.id ?? `seed:${s?.name ?? x.c.source}`;
-    },
-    openPerCluster,
-  );
+    const byMeaning = resolveCandidates(ranked.length, matches, {
+      mode,
+      judgedSame,
+      refreshPostIds,
+    });
+    // Second check: a keyword an existing post already ranks for. Without Search Console data the
+    // index is empty and every decision stays as it is.
+    const rankings = await loadRankingIndex(db, siteId);
+    const decisions = applyRankingOverlap(
+      byMeaning,
+      ranked.map((c) => findRankingOverlap(rankings, c.keyword)),
+      { refreshPostIds, knownPostIds: new Set(posts.map((p) => p.id)) },
+    );
+    const kept = ranked.flatMap((c, cand) => {
+      const d = decisions[cand];
+      return d && d.action !== "drop" ? [{ c, d, cand }] : [];
+    });
+    const openPerCluster = new Map<string, number>();
+    for (const e of existing) {
+      if (e.status !== "open" || !e.clusterId) continue;
+      openPerCluster.set(e.clusterId, (openPerCluster.get(e.clusterId) ?? 0) + 1);
+    }
+    const picked = pickDiverse(
+      kept,
+      requested,
+      ({ c }) => c.evidence.cluster?.id ?? `seed:${c.evidence.cluster?.name ?? ""}`,
+      openPerCluster,
+    );
+    return {
+      chosen: picked.map(({ cand, d }) => ({ cand, d })),
+      dropped: ranked.length - kept.length,
+      kept: kept.length,
+    };
+  });
+  const chosen = choice.chosen.flatMap(({ cand, d }) => {
+    const c = ranked[cand];
+    return c ? [{ c, d }] : [];
+  });
   const postById = new Map(posts.map((p) => [p.id, p]));
 
   // ---- Say what an update would add, for candidates that turned into refresh ideas ----
@@ -854,7 +896,7 @@ export async function runGenerate(
         schemaName: "refresh_angles",
         maxOutputTokens: 4000,
         signal: jc.signal,
-        system: `You help an editor update published articles. For each line, an existing article overlaps with a new idea. Write the angle of an update in ${displayLanguage(language)} (BCP 47 tag: ${language}): two sentences saying what the update would add or correct, based on the new idea, so the article stays current and more useful. Answer for every id. ${UNTRUSTED_CONTENT_RULES}`,
+        system: `You help an editor update published articles. For each line, an existing article overlaps with a new idea. Write the angle of an update in ${displayLanguage(language)} (BCP 47 tag: ${language}): two sentences saying what the update would add or correct, based on the new idea. Answer for every id. ${UNTRUSTED_CONTENT_RULES}`,
         messages: [
           {
             role: "user",
@@ -862,20 +904,47 @@ export async function runGenerate(
           },
         ],
       });
-      return out.object.updates.map((u) => ({ id: u.id, angle: clip(u.angle, 800) }));
+      const updates = out.object.updates
+        .map((u) => ({ id: u.id, angle: clip(u.angle, 800) }))
+        .filter((u) => u.angle !== "");
+      // Checked inside the step: a stored incomplete answer would make every retry fail.
+      if (refreshItems.some(({ n }) => !updates.some((u) => u.id === n))) {
+        throw new Error("The model did not describe every update.");
+      }
+      return updates;
     });
-    for (const a of angles) if (a.angle !== "") refreshAngles.set(a.id, a.angle);
-    for (const { n } of refreshItems) {
-      if (!refreshAngles.has(n)) throw new Error("The model did not describe every update.");
-    }
+    for (const a of angles) refreshAngles.set(a.id, a.angle);
   }
 
   // ---- Store ----
   const stored = await step("store", async () => {
+    // The ideas are stored but the step was not marked as done, because the worker stopped.
+    const before = await db
+      .select({ id: events.subjectId })
+      .from(events)
+      .where(
+        and(
+          eq(events.siteId, siteId),
+          eq(events.type, "idea.created"),
+          sql`${events.data} ->> 'job_id' = ${jc.job.id}`,
+        ),
+      );
+    if (before.length > 0) return before.flatMap((e) => e.id ?? []);
     const ids: string[] = [];
     await db.transaction(async (tx) => {
+      const clusterIds = chosen.flatMap(({ c }) => c.evidence.cluster?.id ?? []);
+      const present = new Set(
+        clusterIds.length === 0
+          ? []
+          : (
+              await tx
+                .select({ id: topicClusters.id })
+                .from(topicClusters)
+                .where(and(eq(topicClusters.siteId, siteId), inArray(topicClusters.id, clusterIds)))
+            ).map((r) => r.id),
+      );
       for (const [n, { c, d }] of chosen.entries()) {
-        const s = sources[c.source] as Source;
+        const clusterId = c.evidence.cluster?.id ?? null;
         const similar = d.similarPosts
           .map((m) => ({ m, p: postById.get(m.id) }))
           .filter((x): x is { m: Match; p: SyncedPost } => x.p !== undefined)
@@ -894,42 +963,40 @@ export async function runGenerate(
             targetKeyword: c.keyword,
             secondaryKeywords: c.secondary,
             intent: c.intent,
-            clusterId: s.id,
+            // A cluster that was removed since stays named in the evidence.
+            clusterId: clusterId && present.has(clusterId) ? clusterId : null,
             kind: refresh ? "refresh" : "new",
             refreshPostId: refresh?.id ?? null,
-            evidence: withOverlap(evidenceFor(c, s, language, similar), d),
+            evidence: withOverlap({ ...c.evidence, similar_posts: similar }, d),
             score: c.score,
             status: "open",
           })
           .returning({ id: ideas.id });
         if (!row) throw new Error("idea insert returned no row");
         ids.push(row.id);
+        await recordEvent(tx, {
+          siteId,
+          type: "idea.created",
+          subjectType: "idea",
+          subjectId: row.id,
+          data: {
+            source: "generated",
+            job_id: jc.job.id,
+            kind: refresh ? "refresh" : "new",
+          },
+        });
       }
     });
-    for (const [n, id] of ids.entries()) {
-      const x = chosen[n];
-      await recordEvent(db, {
-        siteId,
-        type: "idea.created",
-        subjectType: "idea",
-        subjectId: id,
-        data: {
-          source: "generated",
-          job_id: jc.job.id,
-          kind: x?.d.action === "refresh" ? "refresh" : "new",
-        },
-      });
-    }
     return ids;
   });
 
   return {
     requested,
     generated: raw.length,
-    dropped_duplicate: dropped,
+    dropped_duplicate: choice.dropped,
     converted_to_refresh: chosen.filter((x) => x.d.action === "refresh").length,
     stored: stored.length,
-    trimmed: kept.length - chosen.length,
+    trimmed: choice.kept - chosen.length,
     duplicate_check: mode,
     posts_not_embedded: postsNotEmbedded,
     idea_ids: stored,

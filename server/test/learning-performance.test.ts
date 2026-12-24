@@ -1,3 +1,4 @@
+import type { Rule } from "@scp/shared/playbook";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -14,6 +15,8 @@ import { PERFORMANCE_JOB } from "../src/modules/learning/common.js";
 import { analyzeOutcomes, lengthChange, MIN_GROUP } from "../src/modules/learning/performance.js";
 import type { ArticleOutcome } from "../src/modules/performance/service.js";
 import { decideProposal, getActiveRules, getProposal } from "../src/modules/playbook/store.js";
+import { SEED_NOT_ENFORCED } from "../src/seed/index.js";
+import { setSetting } from "../src/settings/store.js";
 import { createTestApp, type TestApp } from "./app.js";
 
 let t: TestApp;
@@ -62,6 +65,8 @@ function outcome(band: string, clicks: number, over: Partial<ArticleOutcome> = {
     impressions_29_56: 0,
     window_28_complete: true,
     window_29_56_complete: true,
+    never_appeared: false,
+    comparable: true,
     keyword_position: null,
     confidence: "high",
     ...over,
@@ -102,9 +107,9 @@ describe("analyzeOutcomes", () => {
     expect(noisy.inconclusive).toBeGreaterThan(0);
   });
 
-  it("ignores articles whose 28-day window is not complete", () => {
+  it("ignores articles that are not old enough to compare", () => {
     const a = analyzeOutcomes([
-      ...many("long", 8, 50).map((o) => ({ ...o, window_28_complete: false })),
+      ...many("long", 8, 50).map((o) => ({ ...o, comparable: false })),
       ...many("medium", 8, 20),
       ...many("short", 8, 5),
     ]);
@@ -154,10 +159,10 @@ describe("analyzeOutcomes", () => {
       ...many("medium", 8, 20),
       ...many("short", 8, 5),
     ]);
-    const c = lengthChange(clear, rules);
-    expect(c?.finding.better.value).toBe("long");
-    expect(c?.change.rationale).toMatch(/3 comparisons/);
-    expect(c?.change.rationale).toMatch(/98\.33% bootstrap interval/);
+    const c = lengthChange(clear, rules, []);
+    expect(c.change?.action).toBe("add");
+    expect(c.change?.rationale).toMatch(/3 comparisons/);
+    expect(c.change?.rationale).toMatch(/98\.33% bootstrap interval/);
     // Long clearly beats short but cannot be told apart from medium: no rule change.
     const unclear = analyzeOutcomes([
       ...Array.from({ length: 8 }, (_, i) => outcome("long", 50 + i)),
@@ -167,7 +172,7 @@ describe("analyzeOutcomes", () => {
     expect(
       unclear.findings.some((f) => f.better.value === "long" && f.worse.value === "short"),
     ).toBe(true);
-    expect(lengthChange(unclear, rules)).toBeNull();
+    expect(lengthChange(unclear, rules, []).change).toBeNull();
   });
 
   it("proposes adding a length advice rule, with numbers, interval and confounders", async () => {
@@ -178,17 +183,18 @@ describe("analyzeOutcomes", () => {
     ]);
     const rules = await getActiveRules(t.db, t.siteId);
     expect(rules.some((r) => r.key === "length-from-performance")).toBe(false);
-    const c = lengthChange(a, rules);
-    expect(c?.change.action).toBe("add");
-    expect(c?.change.rationale).toMatch(/98\.33% bootstrap interval/);
-    expect(c?.change.rationale).toMatch(/3 comparisons/);
-    expect(c?.change.rationale).toMatch(/age of the articles/);
-    expect(c?.change.rationale).toMatch(/groups are small/);
-    if (c?.change.action === "add") {
+    const c = lengthChange(a, rules, []);
+    expect(c.change?.action).toBe("add");
+    expect(c.change?.rationale).toMatch(/98\.33% bootstrap interval/);
+    expect(c.change?.rationale).toMatch(/3 comparisons/);
+    expect(c.change?.rationale).toMatch(/age of the articles/);
+    expect(c.change?.rationale).toMatch(/groups are small/);
+    if (c.change?.action === "add") {
       const rule = c.change.rule;
       expect(rule.key).toBe("length-from-performance");
       expect(rule.category).toBe("depth");
       expect(rule.evidence_level).toBe("site_data");
+      expect(rule.acted_by).toBe("planner");
       // The longest third of this site's articles, in words taken from the data (not fixed).
       expect(rule.body).toMatch(
         /On this site, articles of 2,000 words or more \(the longest third/,
@@ -205,32 +211,60 @@ describe("analyzeOutcomes", () => {
     }
   });
 
-  it("modifies the body, why and set-aside text of an existing length advice rule", async () => {
-    const a = analyzeOutcomes([
-      ...many("long", 8, 50),
-      ...many("medium", 8, 20),
-      ...many("short", 8, 5),
-    ]);
+  const LENGTH_KEY = "length-from-performance";
+  const longWins = () =>
+    analyzeOutcomes([...many("long", 8, 50), ...many("medium", 8, 20), ...many("short", 8, 5)]);
+  async function withRule(body: string): Promise<Rule[]> {
     const rules = await getActiveRules(t.db, t.siteId);
     const base = rules[0];
     if (!base) throw new Error("no rules");
-    const existing = { ...base, key: "length-from-performance", body: "An older text." };
-    const c = lengthChange(a, [...rules, existing]);
-    expect(c?.change.action).toBe("modify");
-    if (c?.change.action === "modify") {
-      expect(c.change.key).toBe("length-from-performance");
-      expect(c.change.set.body).toMatch(/2,000 words or more/);
-      expect(c.change.set.body).not.toMatch(/\b(aim|should|consider)\b/i);
-      expect(c.change.set.why).toBeTruthy();
-      expect(c.change.set).not.toHaveProperty("check");
-    }
-    // The same advice again: nothing to change.
-    expect(
-      lengthChange(a, [
-        ...rules,
-        { ...existing, body: c?.change.action === "modify" ? (c.change.set.body ?? "") : "" },
-      ]),
-    ).toBeNull();
+    return [...rules, { ...base, key: LENGTH_KEY, body }];
+  }
+
+  it("modifies an existing rule only when another third of the articles wins", async () => {
+    const other = await withRule("On this site, articles of the shortest third did better.");
+    const c = lengthChange(longWins(), other, []);
+    expect(c.change).toMatchObject({
+      action: "modify",
+      key: LENGTH_KEY,
+      set: { body: expect.stringMatching(/2,000 words or more/), acted_by: "planner" },
+    });
+    // The same third with other cut points and another article count is not a new finding.
+    const same = await withRule(
+      "On this site, articles of 1,211 words or more (the longest third by length) had a higher median, across 37 articles.",
+    );
+    expect(lengthChange(longWins(), same, []).change).toBeNull();
+    // A person rewrote the rule: it is left alone while a difference is there.
+    const rewritten = await withRule("Our long guides do well.");
+    expect(lengthChange(longWins(), rewritten, []).change).toBeNull();
+  });
+
+  it("proposes to retire the rule when the difference is gone, not when data is missing", async () => {
+    const rules = await withRule("Articles of 2,000 words or more (the longest third by length).");
+    const equal = analyzeOutcomes([
+      ...many("long", 8, 20),
+      ...many("medium", 8, 20),
+      ...many("short", 8, 20),
+    ]);
+    expect(lengthChange(equal, rules, []).change).toMatchObject({
+      action: "retire",
+      key: LENGTH_KEY,
+    });
+    const few = analyzeOutcomes([
+      ...many("long", 3, 20),
+      ...many("medium", 3, 20),
+      ...many("short", 3, 20),
+    ]);
+    expect(lengthChange(few, rules, []).change).toBeNull();
+  });
+
+  it("does not propose what the playbook lists as not enforced", async () => {
+    const rules = await getActiveRules(t.db, t.siteId);
+    const c = lengthChange(longWins(), rules, SEED_NOT_ENFORCED);
+    expect(c).toMatchObject({
+      change: null,
+      reason: expect.stringContaining("Minimum or maximum word counts"),
+    });
   });
 });
 
@@ -265,6 +299,7 @@ async function seedPushed(n: number, band: string, clicksPerDay: number, offset:
         slug: `p-${wpId}`,
         title: `P ${wpId}`,
         status: "publish",
+        wordCount: (WORDS[band] ?? 0) + i,
       })
       .returning({ id: wpPosts.id });
     await t.db.insert(articles).values({
@@ -273,10 +308,10 @@ async function seedPushed(n: number, band: string, clicksPerDay: number, offset:
       status: "pushed",
       wpPostId: wpId,
       pushedAt: new Date("2026-03-01T00:00:00Z"),
-      attributes: { word_count: (WORDS[band] ?? 0) + i, playbook_version: 1 },
+      attributes: { playbook_version: 1 },
     });
     await t.db.insert(searchMetrics).values(
-      Array.from({ length: 30 }, (_, d) => ({
+      Array.from({ length: 60 }, (_, d) => ({
         siteId: t.siteId,
         pageUrl: url,
         wpPostId: post?.id ?? null,
@@ -289,6 +324,11 @@ async function seedPushed(n: number, band: string, clicksPerDay: number, offset:
 }
 
 describe("learning.performance job", () => {
+  // The seed lists word counts as not enforced; these runs are about a site that removed that.
+  beforeEach(async () => {
+    await setSetting(t.db, t.siteId, "playbook_not_enforced", []);
+  });
+
   it("skips with a reason when there is no performance data", async () => {
     const j = await runPerf();
     expect(j.status).toBe("succeeded");
@@ -318,6 +358,47 @@ describe("learning.performance job", () => {
       .from(notifications)
       .where(eq(notifications.subjectId, id as string));
     expect(raised.map((n) => n.kind)).toEqual(["playbook_proposal_pending"]);
+  });
+
+  it("proposes to retire an accepted length rule once the difference is gone", async () => {
+    await seedPushed(8, "long", 5, 200);
+    await seedPushed(8, "medium", 3, 250);
+    await seedPushed(8, "short", 1, 300);
+    const first = await runPerf();
+    const id = (first.result as { proposal_id: string }).proposal_id;
+    const p = await getProposal(t.db, t.siteId, id);
+    await decideProposal(
+      t.db,
+      t.siteId,
+      id,
+      (p?.changes ?? []).map((c) => ({ change_id: c.id, approve: true, reason: "" })),
+      null,
+    );
+    await t.db.delete(jobs);
+    // The same data again leads to nothing.
+    expect((await runPerf()).result).toMatchObject({ proposal_id: null });
+
+    await t.db.update(searchMetrics).set({ clicks: 3 });
+    await t.db.delete(jobs);
+    const later = await runPerf();
+    const retire = await getProposal(
+      t.db,
+      t.siteId,
+      (later.result as { proposal_id: string }).proposal_id,
+    );
+    expect(retire?.changes).toMatchObject([
+      { action: "retire", rationale: expect.stringContaining("no longer finds") },
+    ]);
+    // Accepting it takes the rule out of the playbook (and leaves it as the other tests expect).
+    await decideProposal(
+      t.db,
+      t.siteId,
+      retire?.id ?? "",
+      (retire?.changes ?? []).map((c) => ({ change_id: c.id, approve: true, reason: "" })),
+      null,
+    );
+    const rules = await getActiveRules(t.db, t.siteId);
+    expect(rules.some((r) => r.key === "length-from-performance")).toBe(false);
   });
 
   it("does not propose a rejected change again until the support has doubled", async () => {

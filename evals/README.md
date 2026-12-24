@@ -35,7 +35,7 @@ The script creates a scratch database named `scp_eval_...` on that server, so it
 Options:
 
 - `--cases a,b` only these cases (file names without `.json`).
-- `--reps N` runs per case, default 2. With 1 run there is no spread, so no difference can be called real.
+- `--reps N` runs per case, default 2. With 1 run there is no spread, so no difference is judged.
 - `--label name` part of the result file name.
 - `--out dir` where results go, default `evals/results/` (not committed).
 - `--compare file.json` prints the differences against an earlier result.
@@ -47,7 +47,9 @@ Each run writes `<timestamp>-<label>.json` (everything, including every run's sc
 
 ## Reading the results
 
-`--compare` marks a difference as **noise** when it is no larger than the spread between repeated runs of the same configuration (the larger spread of the two results). Only differences beyond that are marked better or worse. For length, closer to 1.00 counts as better.
+`--compare` gives a verdict only on the **overall** row, over the cases both results share, and only when at least five of them ran twice or more in both results. The row is **noise** when the difference is no larger than the spread between repeated runs of the same configuration (the larger spread of the two results). Only differences beyond that are marked better or worse. For length, closer to 1.00 counts as better.
+
+The rows of single cases show the numbers and are marked **not judged**. Two runs of one case often get the same score by chance, so their spread says little about noise.
 
 What the scores can tell you:
 

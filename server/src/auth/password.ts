@@ -1,4 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { HashQueue, SIGNED_IN_RANK } from "./hash-queue.js";
 
 // Stored format: scrypt$N=<n>,r=<r>,p=<p>$<salt base64url>$<hash base64url>
 const N = 32768;
@@ -7,6 +8,9 @@ const P = 1;
 const KEY_LEN = 64;
 const SALT_LEN = 16;
 const MAX_N = 2 ** 20;
+
+/** Every password hash in this process goes through this queue. */
+const queue = new HashQueue();
 
 function derive(
   password: string,
@@ -29,7 +33,7 @@ function derive(
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(SALT_LEN);
-  const key = await derive(password, salt, N, R, P, KEY_LEN);
+  const key = await queue.run(SIGNED_IN_RANK, () => derive(password, salt, N, R, P, KEY_LEN));
   return `scrypt$N=${N},r=${R},p=${P}$${salt.toString("base64url")}$${key.toString("base64url")}`;
 }
 
@@ -50,10 +54,19 @@ function parseHash(stored: string): Parsed | null {
   return { n, r, p, salt, key };
 }
 
-/** Constant-time comparison of the derived key. Malformed stored values never match. */
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+/**
+ * Constant-time comparison of the derived key. Malformed stored values never match. `rank` is
+ * the place in the hash queue (see hash-queue.ts); throws HashQueueFullError when it is full.
+ */
+export async function verifyPassword(
+  password: string,
+  stored: string,
+  rank = SIGNED_IN_RANK,
+): Promise<boolean> {
   const parsed = parseHash(stored);
   if (!parsed) return false;
-  const key = await derive(password, parsed.salt, parsed.n, parsed.r, parsed.p, parsed.key.length);
+  const key = await queue.run(rank, () =>
+    derive(password, parsed.salt, parsed.n, parsed.r, parsed.p, parsed.key.length),
+  );
   return timingSafeEqual(key, parsed.key);
 }

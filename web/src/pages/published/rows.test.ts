@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageRow } from "./api.js";
-import { filterAndSortRows, isSlipping } from "./rows.js";
+import { filterAndSortRows } from "./rows.js";
 
 function row(id: string, over: Partial<PageRow> & { lost?: number; rel?: number | null }): PageRow {
   const clicks = over.clicks ?? 100;
@@ -26,25 +26,16 @@ function row(id: string, over: Partial<PageRow> & { lost?: number; rel?: number 
       position_abs: 0,
     },
     confidence: over.confidence ?? "high",
+    declining: over.declining ?? false,
     days_with_data: 28,
   } as PageRow;
 }
-
-describe("isSlipping", () => {
-  it("needs a 30% drop, at least 20 lost clicks and enough data", () => {
-    expect(isSlipping(row("a", { clicks: 40, lost: 60 }))).toBe(true);
-    expect(isSlipping(row("b", { clicks: 90, lost: 30 }))).toBe(false); // 25% drop
-    expect(isSlipping(row("c", { clicks: 5, lost: 15 }))).toBe(false); // lost under 20
-    expect(isSlipping(row("d", { clicks: 40, lost: 60, confidence: "low" }))).toBe(false);
-    expect(isSlipping(row("e", { clicks: 40, lost: 60, rel: null }))).toBe(false);
-  });
-});
 
 describe("filterAndSortRows", () => {
   const rows = [
     row("1", { title: "Zebra care", clicks: 10 }),
     row("2", { title: "apple pruning", clicks: 300 }),
-    row("3", { title: "Mulch basics", clicks: 40, lost: 60, position: null }),
+    row("3", { title: "Mulch basics", clicks: 40, lost: 60, position: null, declining: true }),
   ];
   const f = { q: "", slipping: false, sort: "clicks", dir: "desc" as const };
 
@@ -62,7 +53,7 @@ describe("filterAndSortRows", () => {
     expect(ids.at(-1)).toBe("3");
   });
 
-  it("filters by title text and by slipping", () => {
+  it("filters by title text and by what the server calls declining", () => {
     expect(filterAndSortRows(rows, { ...f, q: " PRUN " }).map((r) => r.wp_post_id)).toEqual(["2"]);
     expect(filterAndSortRows(rows, { ...f, slipping: true }).map((r) => r.wp_post_id)).toEqual([
       "3",

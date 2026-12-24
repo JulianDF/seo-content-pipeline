@@ -1,16 +1,5 @@
 import type { PageRow } from "./api.js";
 
-/** The same rule the weekly refresh proposal uses, so "Slipping" and the proposals agree. */
-export function isSlipping(p: PageRow): boolean {
-  const lost = p.previous.clicks - p.clicks;
-  return (
-    p.confidence !== "low" &&
-    p.change.clicks_rel !== null &&
-    p.change.clicks_rel <= -0.3 &&
-    lost >= 20
-  );
-}
-
 const sorters: Record<string, (p: PageRow) => number | string> = {
   clicks: (p) => p.clicks,
   impressions: (p) => p.impressions,
@@ -29,7 +18,7 @@ export type RowFilter = { q: string; slipping: boolean; sort: string; dir: "asc"
 export function filterAndSortRows(rows: readonly PageRow[], f: RowFilter): PageRow[] {
   const q = f.q.trim().toLowerCase();
   const out = rows.filter(
-    (p) => (!q || p.title.toLowerCase().includes(q)) && (!f.slipping || isSlipping(p)),
+    (p) => (!q || p.title.toLowerCase().includes(q)) && (!f.slipping || p.declining),
   );
   const key = sorters[f.sort] ?? (sorters.clicks as (p: PageRow) => number | string);
   const sign = f.dir === "asc" ? 1 : -1;

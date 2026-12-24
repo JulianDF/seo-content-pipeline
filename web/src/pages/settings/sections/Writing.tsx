@@ -57,20 +57,21 @@ export default function Writing() {
       if (patch.default_words !== undefined)
         void qc.invalidateQueries({ queryKey: qk.ideas.all() });
     }
+    return res.ok;
   }
   const setImages = (on: boolean) => saveWriter({ auto_generate_images: on });
   if (hash === "#examples" || hash === "#guidelines") {
     return <Navigate to={`/style-guide?tab=${hash.slice(1)}`} replace />;
   }
 
-  const failed = writer.isError;
+  const failed = writer.isError && !writer.data;
   return (
     <SectionPage title={t("settings.nav.writing")} lede={t("settings.writing.lede")}>
       {writer.isPending ? (
         <SectionLoading>
           <Skeleton lines={4} />
         </SectionLoading>
-      ) : failed ? (
+      ) : failed || !writer.data ? (
         <Banner
           tone="danger"
           title={t("settings.writing.loadFailed")}
@@ -92,7 +93,6 @@ export default function Writing() {
           <Group id="writer" title={t("settings.writing.group")}>
             <div className={s.form}>
               <DefaultLength
-                key={writer.data.value.default_words}
                 saved={writer.data.value.default_words}
                 pending={savingWriter}
                 onSave={(default_words) => saveWriter({ default_words })}
@@ -131,12 +131,7 @@ export default function Writing() {
               </Switch>
             </div>
           </Group>
-          <Research
-            key={`${writer.data.value.searches_per_article}|${writer.data.value.seo_searches_per_article}|${writer.data.value.search_cap_per_article}`}
-            value={writer.data.value}
-            pending={savingWriter}
-            onSave={saveWriter}
-          />
+          <Research value={writer.data.value} pending={savingWriter} onSave={saveWriter} />
           <MovedToStyleGuide />
         </>
       )}
@@ -152,9 +147,11 @@ function DefaultLength({
 }: {
   saved: number;
   pending: boolean;
-  onSave: (words: number) => Promise<void>;
+  onSave: (words: number) => Promise<boolean>;
 }) {
-  const [text, setText] = useState(String(saved));
+  // Null until something is typed, so the box follows what is stored.
+  const [edit, setEdit] = useState<string | null>(null);
+  const text = edit ?? String(saved);
   const words = parseLength(text) ?? null;
   const dirty = text !== String(saved);
   useUnsaved(dirty);
@@ -177,7 +174,7 @@ function DefaultLength({
           maxLength={5}
           suffix={t("ideas.length.unit")}
           value={text}
-          onChange={(e) => setText(e.target.value.replaceAll(/\D/g, ""))}
+          onChange={(e) => setEdit(e.target.value.replaceAll(/\D/g, ""))}
         />
       </Field>
       <div className={s.actions}>
@@ -185,13 +182,13 @@ function DefaultLength({
           variant="primary"
           loading={pending}
           disabled={!dirty || words === null}
-          onClick={() => {
-            if (words !== null) void onSave(words);
+          onClick={async () => {
+            if (words !== null && (await onSave(words))) setEdit(null);
           }}
         >
           {t("settings.writing.length.save")}
         </Button>
-        <Button variant="quiet" disabled={!dirty || pending} onClick={() => setText(String(saved))}>
+        <Button variant="quiet" disabled={!dirty || pending} onClick={() => setEdit(null)}>
           {t("settings.writing.research.revert")}
         </Button>
       </div>
@@ -209,11 +206,17 @@ function Research({
 }: {
   value: WriterSettingValue;
   pending: boolean;
-  onSave: (patch: Partial<WriterSettingValue>) => Promise<void>;
+  onSave: (patch: Partial<WriterSettingValue>) => Promise<boolean>;
 }) {
-  const [searches, setSearches] = useState(String(value.searches_per_article));
-  const [seo, setSeo] = useState(String(value.seo_searches_per_article));
-  const [cap, setCap] = useState(String(value.search_cap_per_article));
+  const stored = {
+    searches: String(value.searches_per_article),
+    seo: String(value.seo_searches_per_article),
+    cap: String(value.search_cap_per_article),
+  };
+  // Only what was typed here is held, so the rest follows what is stored.
+  const [edits, setEdits] = useState<Partial<typeof stored>>({});
+  const { searches, seo, cap } = { ...stored, ...edits };
+  const edit = (patch: Partial<typeof stored>) => setEdits((cur) => ({ ...cur, ...patch }));
   const allowed = (v: string) =>
     v.trim() !== "" && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= MAX_SEARCHES;
   const valid = allowed(searches);
@@ -228,11 +231,7 @@ function Research({
     differs(seo, value.seo_searches_per_article) ||
     differs(cap, value.search_cap_per_article);
   useUnsaved(dirty);
-  const revert = () => {
-    setSearches(String(value.searches_per_article));
-    setSeo(String(value.seo_searches_per_article));
-    setCap(String(value.search_cap_per_article));
-  };
+  const revert = () => setEdits({});
   return (
     <Group
       id="research"
@@ -252,7 +251,7 @@ function Research({
             max={MAX_SEARCHES}
             step={1}
             value={searches}
-            onChange={(e) => setSearches(e.target.value)}
+            onChange={(e) => edit({ searches: e.target.value })}
           />
         </Field>
         <Field
@@ -267,7 +266,7 @@ function Research({
             max={MAX_SEARCHES}
             step={1}
             value={seo}
-            onChange={(e) => setSeo(e.target.value)}
+            onChange={(e) => edit({ seo: e.target.value })}
           />
         </Field>
         <Field
@@ -286,7 +285,7 @@ function Research({
             max={MAX_SEARCH_CAP_PER_ARTICLE}
             step={1}
             value={cap}
-            onChange={(e) => setCap(e.target.value)}
+            onChange={(e) => edit({ cap: e.target.value })}
           />
         </Field>
         <div className={s.actions}>
@@ -294,13 +293,14 @@ function Research({
             variant="primary"
             loading={pending}
             disabled={!dirty || !valid || !seoValid || !capValid}
-            onClick={() =>
-              void onSave({
+            onClick={async () => {
+              const ok = await onSave({
                 searches_per_article: Number(searches),
                 seo_searches_per_article: Number(seo),
                 search_cap_per_article: capN,
-              })
-            }
+              });
+              if (ok) setEdits({});
+            }}
           >
             {t("settings.writing.research.save")}
           </Button>

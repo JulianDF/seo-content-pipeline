@@ -2,10 +2,10 @@ import type { Confidence } from "@scp/shared/performance";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { searchMetrics } from "../../db/schema.js";
-import { addDays } from "./dates.js";
+import { addDays, diffDays } from "./dates.js";
 import { missingDates } from "./gaps.js";
 import { getDataEnd, type Period, type PeriodStats } from "./service.js";
-import { confidenceFor } from "./stats.js";
+import { changeConfidence } from "./stats.js";
 
 export type BeforeAfter = {
   date: string;
@@ -13,8 +13,9 @@ export type BeforeAfter = {
   before: Period & PeriodStats;
   after: Period & PeriodStats;
   /**
-   * Null when the comparison cannot be trusted: the after window is not complete, or the before
-   * window has days with no stored data. The notes say why.
+   * Null when the comparison cannot be trusted: one of the two windows has days with no stored
+   * data, because it is not over, starts before the first stored day or has a gap. The notes say
+   * why.
    */
   change: {
     clicks_abs: number;
@@ -72,7 +73,7 @@ export async function getBeforeAfter(
 ): Promise<BeforeAfter> {
   const before: Period = { start: addDays(date, -window), end: addDays(date, -1) };
   const after: Period = { start: date, end: addDays(date, window - 1) };
-  const [b, a, dataEnd, gapB, gapA, first] = await Promise.all([
+  const [b, a, dataEnd, missingBefore, missingAfter, first] = await Promise.all([
     sumPeriod(db, siteId, wpPostId, before),
     sumPeriod(db, siteId, wpPostId, after),
     getDataEnd(db, siteId),
@@ -91,8 +92,16 @@ export async function getBeforeAfter(
       `The after window is not complete: stored data ends on ${dataEnd}, so only ${Math.max(0, Math.round((Date.parse(`${dataEnd}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000) + 1)} of ${window} days can be compared.`,
     );
   }
-  if (firstDate && before.start < firstDate) {
-    notes.push(`The before window starts before the first stored day (${firstDate}).`);
+  // Days outside the stored range have their own notes; what is left is a gap in the range.
+  const outside = (days: number) => Math.min(window, Math.max(0, days));
+  const early = firstDate ? outside(diffDays(before.start, firstDate)) : window;
+  const late = dataEnd ? outside(diffDays(dataEnd, after.end)) : window;
+  const gapB = missingBefore - early - (dataEnd ? outside(diffDays(dataEnd, before.end)) : 0);
+  const gapA = missingAfter - late - (firstDate ? outside(diffDays(after.start, firstDate)) : 0);
+  if (firstDate && early > 0) {
+    notes.push(
+      `The before window starts before the first stored day (${firstDate}), so ${early} of its ${window} days cannot be compared.`,
+    );
   }
   if (gapB > 0) {
     notes.push(
@@ -104,10 +113,9 @@ export async function getBeforeAfter(
       `No data is stored for ${gapA} day${gapA === 1 ? "" : "s"} of the after window. That can be a sync gap, so the after numbers may be too low.`,
     );
   }
-  // A window that is not complete, or a before window with days missing, gives numbers that
-  // differ for reasons other than the change being judged, so no difference is reported.
-  const afterIncomplete = !dataEnd || after.end > dataEnd;
-  const comparable = !afterIncomplete && gapB === 0;
+  // A window with days missing gives numbers that differ for reasons other than the change
+  // being judged, so no difference is reported.
+  const comparable = missingBefore === 0 && missingAfter === 0;
   return {
     date,
     window_days: window,
@@ -124,7 +132,7 @@ export async function getBeforeAfter(
               : null,
         }
       : null,
-    confidence: comparable ? confidenceFor([b.impressions, a.impressions]) : "low",
+    confidence: comparable ? changeConfidence(b, a) : "low",
     data_end: dataEnd,
     notes,
   };

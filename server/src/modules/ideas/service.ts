@@ -9,6 +9,7 @@ import {
 import { and, count, desc, eq, ilike, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { articles, events, ideas, users, wpPosts } from "../../db/schema.js";
+import { enqueue } from "../../jobs/queue.js";
 import { embeddingsAvailable } from "../../lib/embeddings.js";
 import { recordEvent } from "../../lib/events.js";
 import { roleUsable } from "../../lib/roles.js";
@@ -606,12 +607,12 @@ export function ideaAttributes(idea: IdeaRow): Record<string, unknown> {
 }
 
 /**
- * Accepts an open idea: in one transaction the idea becomes accepted and a queued article is
- * inserted; then the `article.write` job is enqueued (deduplicated) and its id stored on the
- * article. Accepting again returns the same article and job.
+ * Accepts an open idea: in one transaction the idea becomes accepted, a queued article is
+ * inserted and its `article.write` job is enqueued. Accepting again returns the same article
+ * and job.
  */
 export async function acceptIdea(
-  ctx: Pick<AppContext, "db" | "enqueue">,
+  ctx: Pick<AppContext, "db">,
   siteId: string,
   id: string,
   actorUserId?: string,
@@ -619,8 +620,27 @@ export async function acceptIdea(
   const { db } = ctx;
   const profile = await getSiteProfile(db, siteId);
   const version = await getCurrentVersion(db, siteId);
-  const done = await db.transaction(async (tx) => {
-    const idea = await lockIdea(tx, siteId, id);
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    /** Deduplicated: an article without a job (accepted by an earlier version) gets one now. */
+    const start = async (articleId: string) => {
+      const job = await enqueue(tx, {
+        siteId,
+        type: ARTICLE_WRITE_JOB,
+        payload: { articleId },
+        subjectType: "article",
+        subjectId: articleId,
+        dedupe: true,
+        timeoutSeconds: WRITE_TIMEOUT_SECONDS,
+        ...(actorUserId ? { createdBy: actorUserId } : {}),
+      });
+      await tx
+        .update(articles)
+        .set({ lastJobId: job.id })
+        .where(and(eq(articles.id, articleId), eq(articles.siteId, siteId)));
+      return { articleId, jobId: job.id };
+    };
+    const idea = await lockIdea(transaction, siteId, id);
     if (idea.status === "accepted") {
       const [existing] = await tx
         .select({ id: articles.id, lastJobId: articles.lastJobId })
@@ -629,18 +649,15 @@ export async function acceptIdea(
         .orderBy(articles.createdAt)
         .limit(1);
       if (!existing) throw new IdeaError("article_missing", 409);
-      return {
-        articleId: existing.id,
-        lastJobId: existing.lastJobId,
-        created: false,
-        title: idea.title,
-      };
+      return existing.lastJobId
+        ? { articleId: existing.id, jobId: existing.lastJobId }
+        : start(existing.id);
     }
     if (idea.status !== "open") throw new IdeaError("not_open", 409);
     const evidence = ideaEvidenceSchema.parse(idea.evidence);
     const words =
       evidence.editor_inputs?.target_words ??
-      (await defaultWordsFor(tx as unknown as Db, siteId, [idea])).get(idea.id);
+      (await defaultWordsFor(tx, siteId, [idea])).get(idea.id);
     const now = new Date();
     await tx
       .update(ideas)
@@ -663,36 +680,16 @@ export async function acceptIdea(
       })
       .returning({ id: articles.id });
     if (!article) throw new Error("article insert returned no row");
-    return { articleId: article.id, lastJobId: null, created: true, title: idea.title };
-  });
-
-  if (done.created) {
-    await recordEvent(db, {
+    await recordEvent(tx, {
       siteId,
       type: "idea.accepted",
       subjectType: "idea",
       subjectId: id,
       actorUserId: actorUserId ?? null,
-      data: { article_id: done.articleId, title: done.title },
+      data: { article_id: article.id, title: idea.title },
     });
-  }
-  if (done.lastJobId) return { articleId: done.articleId, jobId: done.lastJobId };
-
-  const job = await ctx.enqueue({
-    siteId,
-    type: ARTICLE_WRITE_JOB,
-    payload: { articleId: done.articleId },
-    subjectType: "article",
-    subjectId: done.articleId,
-    dedupe: true,
-    timeoutSeconds: WRITE_TIMEOUT_SECONDS,
-    ...(actorUserId ? { createdBy: actorUserId } : {}),
+    return start(article.id);
   });
-  await db
-    .update(articles)
-    .set({ lastJobId: job.id })
-    .where(and(eq(articles.id, done.articleId), eq(articles.siteId, siteId)));
-  return { articleId: done.articleId, jobId: job.id };
 }
 
 // ---- Learning signals ----

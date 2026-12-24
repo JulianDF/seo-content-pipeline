@@ -1,3 +1,4 @@
+import type { Effort } from "@scp/shared";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { CreateEmbeddingResponse, EmbeddingCreateParams } from "openai/resources/embeddings";
@@ -9,7 +10,12 @@ import type {
   ResponseCreateParamsNonStreaming,
   ResponseInputContent,
 } from "openai/resources/responses/responses";
-import { REQUEST_TIMEOUT_MS, SDK_MAX_RETRIES } from "../defaults.js";
+import {
+  DEFAULT_MAX_OUTPUT_TOKENS,
+  MAX_RESENDS,
+  maxTokensFor,
+  REQUEST_TIMEOUT_MS,
+} from "../defaults.js";
 import {
   LlmAbortedError,
   LlmError,
@@ -31,6 +37,16 @@ import type {
   StopReason,
   Usage,
 } from "../types.js";
+import {
+  estimateUsage,
+  type Failure,
+  httpFailure,
+  IMAGE_OUTPUT_TOKENS,
+  neverSent,
+  sendRequest,
+  withDeadline,
+  withUsage,
+} from "./resend.js";
 import { searchJsonNote } from "./search-json.js";
 
 /** The slice of the OpenAI SDK client the adapter uses. Injectable for tests. */
@@ -52,12 +68,26 @@ export type OpenAIClientLike = {
 export type OpenAIClientFactory = (apiKey: string) => OpenAIClientLike;
 
 export const defaultOpenAIClientFactory: OpenAIClientFactory = (apiKey) => {
-  const client = new OpenAI({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: SDK_MAX_RETRIES });
+  // `sendRequest` sends again, so that every sending that may be billed is recorded.
+  const client = new OpenAI({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 });
   return {
-    createResponse: (body, opts) => client.responses.create(body, { signal: opts.signal }),
+    // Streamed, because an answer can take longer than a connection may stay silent.
+    createResponse: ({ stream: _, ...body }, opts) =>
+      withDeadline(
+        opts.signal,
+        () => new OpenAI.APIConnectionTimeoutError(),
+        async (signal) => {
+          const res = await client.responses.stream(body, { signal }).finalResponse();
+          // The SDK returns the unfinished response when the stream is cut off.
+          if (res.status === "in_progress" || res.status === "queued") {
+            throw new OpenAI.APIConnectionError({ message: "The stream was cut off." });
+          }
+          return res;
+        },
+      ),
     createEmbeddings: (body, opts) => client.embeddings.create(body, { signal: opts.signal }),
     generateImage: (body, opts) => client.images.generate(body, { signal: opts.signal }),
-    listModels: (opts) => client.models.list({ signal: opts.signal }),
+    listModels: (opts) => client.models.list({ signal: opts.signal, maxRetries: MAX_RESENDS }),
   };
 };
 
@@ -65,27 +95,74 @@ export const defaultOpenAIClientFactory: OpenAIClientFactory = (apiKey) => {
 const EMBED_BATCH = 256;
 
 export function createOpenAIAdapter(
-  opts: { clientFactory?: OpenAIClientFactory } = {},
+  opts: { clientFactory?: OpenAIClientFactory; resendDelayMs?: number } = {},
 ): ProviderAdapter {
   const factory = opts.clientFactory ?? defaultOpenAIClientFactory;
 
-  async function guarded<T>(fn: () => Promise<T>): Promise<T> {
+  /** What each model answered about the effort setting: it takes none, or not this value. */
+  const effortRefused = new Map<string, "parameter" | "value">();
+
+  function send<T>(
+    ctx: CallContext,
+    call: (client: OpenAIClientLike) => Promise<T>,
+    estimate: () => Usage,
+  ): Promise<T> {
+    return sendRequest(ctx, {
+      send: () => call(factory(ctx.key)),
+      classify: classifyOpenAIError,
+      estimate,
+      ...(opts.resendDelayMs !== undefined ? { baseDelayMs: opts.resendDelayMs } : {}),
+    });
+  }
+
+  /**
+   * Sends a text request with the role's effort. Models that do not think refuse the setting, and
+   * some know only other values. A refusal is not billed; the request is then sent without it.
+   */
+  async function respond(
+    ctx: CallContext,
+    answerTokens: number,
+    body: Omit<ResponseCreateParamsNonStreaming, "max_output_tokens" | "reasoning">,
+    searches = 0,
+  ): Promise<Response> {
+    const known = `${ctx.model}:${ctx.effort}`;
+    const once = (refused: "parameter" | "value" | undefined) => {
+      const effort = refused ? undefined : ctx.effort;
+      const full: ResponseCreateParamsNonStreaming = {
+        ...body,
+        max_output_tokens: outputLimit(answerTokens, ctx.effort, refused === "parameter"),
+        ...(effort ? { reasoning: { effort } } : {}),
+      };
+      return send(
+        ctx,
+        async (client) => {
+          try {
+            return await client.createResponse(full, { signal: ctx.signal });
+          } catch (err) {
+            const refusal = effort ? effortRefusal(err) : undefined;
+            throw refusal ? new EffortRefusedError(refusal) : err;
+          }
+        },
+        () => estimateUsage(full, full.max_output_tokens ?? answerTokens, searches),
+      );
+    };
     try {
-      return await fn();
+      return await once(effortRefused.get(known));
     } catch (err) {
-      throw mapOpenAIError(err);
+      if (!(err instanceof EffortRefusedError)) throw err;
+      effortRefused.set(known, err.what);
+      return once(err.what);
     }
   }
 
-  function baseBody(ctx: CallContext, req: AdapterTextRequest): ResponseCreateParamsNonStreaming {
+  function baseBody(ctx: CallContext, req: AdapterTextRequest) {
     return {
       model: ctx.model,
       input: toOpenAIInput(req.messages),
-      max_output_tokens: req.maxOutputTokens,
       // Do not keep prompts and drafts on the provider side.
       store: false,
       ...(req.system !== undefined ? { instructions: req.system } : {}),
-    };
+    } satisfies ResponseCreateParamsNonStreaming;
   }
 
   return {
@@ -103,10 +180,7 @@ export function createOpenAIAdapter(
 
     // OpenAI caches long prompt prefixes automatically; `cacheableSystem` needs no flag here.
     async generateText(ctx, req) {
-      const res = await guarded(() =>
-        factory(ctx.key).createResponse(baseBody(ctx, req), { signal: ctx.signal }),
-      );
-      return toTextResult(res);
+      return toTextResult(await respond(ctx, req.maxOutputTokens, baseBody(ctx, req)));
     },
 
     async generateObject(ctx, req): Promise<AdapterObjectResult> {
@@ -115,23 +189,21 @@ export function createOpenAIAdapter(
         // Asked for in the instructions rather than with a JSON format: the combination of the
         // web search tool and a strict JSON format is not documented, so it is not relied on.
         const jsonNote = searchJsonNote(format.schema, req.webSearch.maxSearches);
-        const body: ResponseCreateParamsNonStreaming = {
+        const body = {
           ...baseBody(ctx, req),
           instructions: req.system !== undefined ? `${req.system}\n\n${jsonNote}` : jsonNote,
-          tools: [{ type: "web_search" }],
+          tools: [{ type: "web_search" as const }],
           max_tool_calls: req.webSearch.maxSearches,
         };
-        const res = await guarded(() =>
-          factory(ctx.key).createResponse(body, { signal: ctx.signal }),
-        );
+        const res = await respond(ctx, req.maxOutputTokens, body, req.webSearch.maxSearches);
         return {
           ...toTextResult(res),
-          searchesUsed: res.output.filter((o) => o.type === "web_search_call").length,
+          searchesUsed: searchCount(res),
           searchResults: collectCitations(res),
           searchQueries: collectSearchQueries(res),
         };
       }
-      const body: ResponseCreateParamsNonStreaming = {
+      const res = await respond(ctx, req.maxOutputTokens, {
         ...baseBody(ctx, req),
         text: {
           format: {
@@ -141,26 +213,20 @@ export function createOpenAIAdapter(
             strict: true,
           },
         },
-      };
-      const res = await guarded(() =>
-        factory(ctx.key).createResponse(body, { signal: ctx.signal }),
-      );
+      });
       return toTextResult(res);
     },
 
     async research(ctx, req) {
-      const body: ResponseCreateParamsNonStreaming = {
+      const body = {
         model: ctx.model,
         input: req.query,
-        tools: [{ type: "web_search" }],
+        tools: [{ type: "web_search" as const }],
         max_tool_calls: req.maxSearches,
-        max_output_tokens: req.maxOutputTokens,
         store: false,
         ...(req.system !== undefined ? { instructions: req.system } : {}),
       };
-      const res = await guarded(() =>
-        factory(ctx.key).createResponse(body, { signal: ctx.signal }),
-      );
+      const res = await respond(ctx, req.maxOutputTokens, body, req.maxSearches);
       const result = toTextResult(res);
       return {
         text: result.text,
@@ -171,55 +237,66 @@ export function createOpenAIAdapter(
     },
 
     async embed(ctx, texts) {
-      const res = await guarded(() =>
-        factory(ctx.key).createEmbeddings(
-          { model: ctx.model, input: texts, encoding_format: "float" },
-          { signal: ctx.signal },
-        ),
+      const res = await send(
+        ctx,
+        (client) =>
+          client.createEmbeddings(
+            { model: ctx.model, input: texts, encoding_format: "float" },
+            { signal: ctx.signal },
+          ),
+        () => estimateUsage(texts, 0),
       );
+      const usage = {
+        inputTokens: res.usage.prompt_tokens,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+      };
       const vectors = [...res.data].sort((a, b) => a.index - b.index).map((d) => d.embedding);
       if (vectors.length !== texts.length) {
-        throw new ProviderRequestError("openai", undefined);
+        throw withUsage(new ProviderRequestError("openai", undefined), usage);
       }
-      return {
-        vectors,
-        usage: { inputTokens: res.usage.prompt_tokens, outputTokens: 0, cachedInputTokens: 0 },
-      };
+      return { vectors, usage };
     },
 
     async generateImage(ctx, req) {
-      const res = await guarded(() =>
-        factory(ctx.key).generateImage(
-          {
-            model: ctx.model,
-            prompt: req.prompt,
-            n: 1,
-            ...(req.size !== undefined ? { size: req.size } : {}),
-          },
-          { signal: ctx.signal },
-        ),
+      const res = await send(
+        ctx,
+        (client) =>
+          client.generateImage(
+            {
+              model: ctx.model,
+              prompt: req.prompt,
+              n: 1,
+              ...(req.size !== undefined ? { size: req.size } : {}),
+            },
+            { signal: ctx.signal },
+          ),
+        () => estimateUsage(req.prompt, IMAGE_OUTPUT_TOKENS),
       );
+      const usage = {
+        inputTokens: res.usage?.input_tokens ?? null,
+        outputTokens: res.usage?.output_tokens ?? null,
+        cachedInputTokens: null,
+      };
       const b64 = res.data?.[0]?.b64_json;
-      if (!b64) throw new ProviderRequestError("openai", undefined);
+      if (!b64) throw withUsage(new ProviderRequestError("openai", undefined), usage);
       const format = res.output_format ?? "png";
       return {
         bytes: new Uint8Array(Buffer.from(b64, "base64")),
         mediaType: format === "svg" ? "image/svg+xml" : `image/${format}`,
-        usage: {
-          inputTokens: res.usage?.input_tokens ?? null,
-          outputTokens: res.usage?.output_tokens ?? null,
-          cachedInputTokens: null,
-        },
+        usage,
       };
     },
 
     async listModels(key, signal) {
-      return guarded(async () => {
-        const out: ModelListing[] = [];
+      const out: ModelListing[] = [];
+      try {
         for await (const m of factory(key).listModels({ signal }))
           out.push({ id: m.id, name: m.id });
-        return out.sort((a, b) => a.id.localeCompare(b.id));
-      });
+      } catch (err) {
+        throw mapOpenAIError(err);
+      }
+      return out.sort((a, b) => a.id.localeCompare(b.id));
     },
 
     async testKey(key, signal): Promise<KeyTestResult> {
@@ -231,6 +308,37 @@ export function createOpenAIAdapter(
       }
     },
   };
+}
+
+/**
+ * `max_output_tokens` covers thinking and the visible answer, so thinking gets its allowance. A
+ * role without an effort may still run on a thinking model, but its model may also have a small
+ * output limit, so it gets the allowance only up to the usual limit for a text call.
+ */
+function outputLimit(answerTokens: number, effort: Effort | undefined, noThinking: boolean) {
+  if (noThinking) return answerTokens;
+  const limit = maxTokensFor(answerTokens, effort);
+  return effort ? limit : Math.max(answerTokens, Math.min(limit, DEFAULT_MAX_OUTPUT_TOKENS));
+}
+
+/** The model refused the effort setting: it has none, or it does not know the value. */
+class EffortRefusedError extends LlmError {
+  constructor(readonly what: "parameter" | "value") {
+    super("effort_refused", "The model does not support this effort.");
+  }
+}
+
+function effortRefusal(err: unknown): "parameter" | "value" | undefined {
+  if (!(err instanceof OpenAI.APIError) || err.status !== 400) return undefined;
+  if (err.param?.startsWith("reasoning")) {
+    return err.code === "unsupported_value" ? "value" : "parameter";
+  }
+  // Too much for a model with a small output limit: such a model does not think either.
+  return err.param === "max_output_tokens" ? "parameter" : undefined;
+}
+
+function searchCount(res: Response): number {
+  return res.output.filter((o) => o.type === "web_search_call").length;
 }
 
 function toOpenAIInput(messages: LlmMessage[]): EasyInputMessage[] {
@@ -265,7 +373,9 @@ function toTextResult(res: Response): AdapterTextResult {
   const parts = outputTexts(res);
   const refused = parts.some((p) => p.type === "refusal");
   const text = parts.map((p) => (p.type === "output_text" ? p.text : "")).join("");
-  if (res.status === "failed") throw new ProviderRequestError("openai", undefined);
+  if (res.status === "failed") {
+    throw withUsage(new ProviderRequestError("openai", undefined), toUsage(res));
+  }
   return { text, stopReason: toStopReason(res, refused), usage: toUsage(res) };
 }
 
@@ -288,6 +398,7 @@ function toUsage(res: Response): Usage {
     inputTokens: u.input_tokens,
     outputTokens: u.output_tokens,
     cachedInputTokens: u.input_tokens_details?.cached_tokens ?? 0,
+    ...(searchCount(res) > 0 ? { searches: searchCount(res) } : {}),
   };
 }
 
@@ -334,7 +445,28 @@ export function mapOpenAIError(err: unknown): LlmError {
   if (err instanceof OpenAI.InternalServerError) {
     return new ProviderUnavailableError(provider, "server");
   }
-  if (err instanceof OpenAI.APIError) return new ProviderRequestError(provider, err.status);
+  if (err instanceof OpenAI.APIError) {
+    // An error event inside a stream has no HTTP status.
+    return err.status === undefined
+      ? new ProviderUnavailableError(provider, "server")
+      : new ProviderRequestError(provider, err.status);
+  }
   if (err instanceof Error && err.name === "AbortError") return new LlmAbortedError();
+  // The stream ended before the answer was complete.
+  if (err instanceof OpenAI.OpenAIError) {
+    return new ProviderUnavailableError(provider, "connection");
+  }
   return new ProviderRequestError(provider, undefined);
+}
+
+function classifyOpenAIError(err: unknown): Failure {
+  const error = mapOpenAIError(err);
+  if (err instanceof LlmError) return { error, maybeBilled: false, resend: false };
+  if (err instanceof OpenAI.APIError && err.status !== undefined) {
+    return httpFailure(error, err.status, err.headers);
+  }
+  // A timeout is not resent: the provider is probably still working on (and billing) the first.
+  const resend =
+    error instanceof ProviderUnavailableError && !(err instanceof OpenAI.APIConnectionTimeoutError);
+  return { error, maybeBilled: !neverSent(err), resend };
 }

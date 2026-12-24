@@ -12,7 +12,8 @@ import {
   type DecliningPost,
   decliningDataGaps,
   findDecliningPosts,
-  getRankingQueries,
+  getLosingQueries,
+  type LosingQuery,
   PROPOSE_JOB,
 } from "./service.js";
 
@@ -21,32 +22,38 @@ export const proposePayloadSchema = z.object({}).passthrough();
 
 const LOSING_QUERIES_SHOWN = 5;
 
+/** "from 70 to 10", where a query Google no longer reports has no number. */
+const after = (q: LosingQuery) => (q.clicks_after > 0 ? String(q.clicks_after) : "none reported");
+
 function pct(n: number): string {
   return `${Math.round(n * 100)}%`;
 }
 
 /** The rationale of a refresh idea, built only from the numbers (no model call). */
-export function refreshRationale(
-  p: DecliningPost,
-  losing: readonly { query: string; clicks_before: number; clicks_after: number }[],
-): string {
+export function refreshRationale(p: DecliningPost, losing: readonly LosingQuery[]): string {
   const parts = [
     p.clicks_lost > 0
       ? `Clicks from Google Search fell from ${p.previous.clicks} to ${p.clicks} (down ${pct(p.relative_drop)}) over the last ${p.period.days} days, compared with the ${p.period.days} days before.`
       : `Clicks from Google Search went from ${p.previous.clicks} to ${p.clicks} over the last ${p.period.days} days, compared with the ${p.period.days} days before.`,
   ];
+  const site = p.site_trend;
+  parts.push(
+    site
+      ? `The site's other posts together went from ${site.clicks_before} to ${site.clicks_after} clicks in the same time, so this post fell by more than the site did.`
+      : "The site's other posts have too few clicks to show whether the whole site fell.",
+  );
   if (p.position !== null && p.previous.position !== null) {
     parts.push(`The average position moved from ${p.previous.position} to ${p.position}.`);
   }
   if (losing.length > 0) {
     parts.push(
       `Queries losing the most clicks: ${losing
-        .map((q) => `"${q.query}" (${q.clicks_before} to ${q.clicks_after})`)
+        .map((q) => `"${q.query}" (${q.clicks_before} to ${after(q)})`)
         .join(", ")}.`,
     );
   }
   parts.push(
-    `Confidence is ${p.confidence}: these are Google Search numbers only, and small numbers are noisy.`,
+    `Confidence is ${p.confidence}: these are Google Search numbers only. A seasonal topic can fall like this without a problem in the article.`,
   );
   return parts.join(" ");
 }
@@ -56,12 +63,7 @@ export function refreshRationale(
  * `refresh_proposed` notification.
  */
 async function proposeRefreshForPost(db: Db, siteId: string, p: DecliningPost): Promise<IdeaView> {
-  const queries = await getRankingQueries(db, siteId, p.wp_post_id, { limit: 200 });
-  const losing = queries
-    .filter((q) => q.previous_clicks > q.clicks)
-    .sort((a, b) => b.previous_clicks - b.clicks - (a.previous_clicks - a.clicks))
-    .slice(0, LOSING_QUERIES_SHOWN)
-    .map((q) => ({ query: q.query, clicks_before: q.previous_clicks, clicks_after: q.clicks }));
+  const losing = await getLosingQueries(db, siteId, p.wp_post_id, LOSING_QUERIES_SHOWN);
   const evidence: IdeaEvidence = {
     ...emptyEvidence(refreshRationale(p, losing)),
     performance: {

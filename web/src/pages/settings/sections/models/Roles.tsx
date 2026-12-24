@@ -79,7 +79,7 @@ export function Roles() {
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : roles.isError || providers.isError ? (
+      ) : (roles.isError && !roles.data) || (providers.isError && !providers.data) ? (
         <Banner
           tone="danger"
           title={t("settings.models.loadFailed")}
@@ -144,10 +144,18 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
   const { run, pending } = useAction();
   const text = ROLE_TEXT[view.role];
   const optional = OPTIONAL.has(view.role);
-  const [provider, setProvider] = useState<Provider | "">(view.provider ?? "");
-  const [model, setModel] = useState(view.model ?? "");
-  const [enabled, setEnabled] = useState(view.enabled);
-  const [effort, setEffort] = useState<Effort | null>(view.effort);
+  // Only what was changed here is held, so the rest follows what is stored.
+  const [edits, setEdits] = useState<{
+    provider?: Provider | "";
+    model?: string;
+    enabled?: boolean;
+    effort?: Effort;
+  }>({});
+  const provider: Provider | "" = edits.provider ?? view.provider ?? "";
+  const model = edits.model ?? view.model ?? "";
+  const enabled = edits.enabled ?? view.enabled;
+  const effort = edits.effort ?? view.effort;
+  const edit = (patch: typeof edits) => setEdits((cur) => ({ ...cur, ...patch }));
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [askDiscard, setAskDiscard] = useState(false);
@@ -156,15 +164,8 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
     provider !== (view.provider ?? "") ||
     model.trim() !== (view.model ?? "") ||
     enabled !== view.enabled ||
-    (view.effort !== null && (effort ?? view.effort) !== view.effort);
+    (view.effort !== null && effort !== view.effort);
   useUnsaved(dirty);
-  // Start again from the server's values when they change (after a save or a reset).
-  useEffect(() => {
-    setProvider(view.provider ?? "");
-    setModel(view.model ?? "");
-    setEnabled(view.enabled);
-    setEffort(view.effort);
-  }, [view.provider, view.model, view.enabled, view.effort]);
   const listId = `models-${view.role}`;
 
   const providerView = providers.find((p) => p.provider === provider);
@@ -189,12 +190,7 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
     void qc.invalidateQueries({ queryKey: qk.images.capabilities() });
   };
 
-  const restore = () => {
-    setProvider(view.provider ?? "");
-    setModel(view.model ?? "");
-    setEnabled(view.enabled);
-    setEffort(view.effort);
-  };
+  const restore = () => setEdits({});
 
   // Focus goes back to the button as the form closes, once a save no longer disables it.
   const returnFocus = useRef(false);
@@ -236,6 +232,7 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
           data ? { roles: data.roles.map((r) => (r.role === saved.role ? saved : r)) } : data,
         );
       }
+      restore();
       close();
       refresh();
     } else {
@@ -248,7 +245,6 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
       title: t("settings.models.role.resetFailed"),
     });
     if (res.ok) {
-      // If the default equals what was stored, the values below do not change.
       restore();
       refresh();
     }
@@ -355,14 +351,14 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
               legend={t("settings.models.provider")}
               orientation="horizontal"
               value={provider}
-              onChange={(v) => setProvider(v as Provider)}
+              onChange={(v) => edit({ provider: v as Provider })}
               options={providerOptions.map((p) => ({ value: p, label: label(p) }))}
             />
           ) : (
             <Field label={t("settings.models.provider")}>
               <Select
                 value={provider}
-                onChange={(e) => setProvider(e.target.value as Provider | "")}
+                onChange={(e) => edit({ provider: e.target.value as Provider | "" })}
               >
                 <option value="">{t("settings.models.chooseProvider")}</option>
                 {providerOptions.map((p) => (
@@ -394,7 +390,7 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
               mono
               autoComplete="off"
               spellCheck={false}
-              onChange={(e) => setModel(e.target.value)}
+              onChange={(e) => edit({ model: e.target.value })}
             />
           </Field>
           <datalist id={listId}>
@@ -408,7 +404,7 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
             <Field label={t("settings.models.effort")} help={t("settings.models.effort.help")}>
               <Select
                 value={effort ?? view.effort}
-                onChange={(e) => setEffort(e.target.value as Effort)}
+                onChange={(e) => edit({ effort: e.target.value as Effort })}
               >
                 {EFFORT_LEVELS.map((level) => (
                   <option key={level} value={level}>
@@ -419,7 +415,7 @@ function RoleRow({ view, providers }: { view: RoleView; providers: ProviderView[
             </Field>
           )}
           {optional && (
-            <Switch checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>
+            <Switch checked={enabled} onChange={(e) => edit({ enabled: e.target.checked })}>
               {t("settings.models.role.enabled", { name: t(text.name).toLowerCase() })}
             </Switch>
           )}

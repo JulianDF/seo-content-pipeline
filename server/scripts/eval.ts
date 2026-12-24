@@ -728,8 +728,14 @@ export type CompareRow = {
   after: number | null;
   diff: number | null;
   noise: number | null;
-  verdict: "better" | "worse" | "noise" | "no spread measured" | "missing";
+  verdict: "better" | "worse" | "noise" | "not judged" | "no spread measured" | "missing";
 };
+
+/**
+ * Cases both results need, each run at least twice, before the overall row gets a verdict. The
+ * spread of two integer scores is often 0, so one or two cases would call chance a difference.
+ */
+export const MIN_CASES_FOR_VERDICT = 5;
 
 /** For length, closer to the target (ratio 1) is better. For every other metric, higher is better. */
 function goodness(m: NumericMetric, x: number): number {
@@ -737,17 +743,26 @@ function goodness(m: NumericMetric, x: number): number {
 }
 
 /**
- * Differences between two results. A difference no larger than the spread between repeated runs
- * of the same configuration (the larger of the two spreads) is marked as noise.
+ * Differences between two results. Only the overall row, over the cases both results share, gets a
+ * verdict. A difference no larger than the spread between repeated runs of the same configuration
+ * (the larger of the two spreads) is marked as noise. The rows of single cases show the numbers
+ * and are not judged: with a few runs per case, chance alone would mark some of them.
  */
 export function compareResults(before: EvalResult, after: EvalResult): CompareRow[] {
   const rows: CompareRow[] = [];
+  const shared = (from: EvalResult, other: EvalResult) =>
+    from.cases.filter((c) => other.cases.some((x) => x.id === c.id));
+  const beforeCases = shared(before, after);
+  const afterCases = shared(after, before);
+  const repeated = afterCases.filter(
+    (c) => c.spread && beforeCases.find((x) => x.id === c.id)?.spread,
+  ).length;
   const scopes: {
     scope: string;
     a?: { mean: Numbers; spread: Numbers | null };
     b?: { mean: Numbers; spread: Numbers | null };
   }[] = [
-    { scope: "overall", a: before.overall, b: after.overall },
+    { scope: "overall", a: overallOf(beforeCases), b: overallOf(afterCases) },
     ...after.cases.map((c) => {
       const prev = before.cases.find((x) => x.id === c.id);
       return { scope: c.id, ...(prev ? { a: prev } : {}), b: c };
@@ -777,6 +792,7 @@ export function compareResults(before: EvalResult, after: EvalResult): CompareRo
       const delta = goodness(m, y) - goodness(m, x);
       let verdict: CompareRow["verdict"];
       if (noise === null) verdict = "no spread measured";
+      else if (s.scope !== "overall" || repeated < MIN_CASES_FOR_VERDICT) verdict = "not judged";
       else if (Math.abs(delta) <= noise + 1e-9) verdict = "noise";
       else verdict = delta > 0 ? "better" : "worse";
       rows.push({ scope: s.scope, metric: m, before: x, after: y, diff, noise, verdict });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** How much weight a comparison can carry. Derived from impressions, see the server for thresholds. */
+/** How far a comparison can be trusted. See the server's `performance/stats.ts` for thresholds. */
 export const confidenceSchema = z.enum(["low", "medium", "high"]);
 export type Confidence = z.infer<typeof confidenceSchema>;
 
@@ -60,7 +60,13 @@ export type CreateExperimentBody = z.infer<typeof createExperimentBodySchema>;
 
 export const experimentIdParamsSchema = z.object({ id: z.uuid() });
 
-export const EXPERIMENT_VERDICTS = ["not_enough_data", "likely_higher", "likely_lower"] as const;
+/** `mixed`: some groups are likely higher and some likely lower than the largest group. */
+export const EXPERIMENT_VERDICTS = [
+  "not_enough_data",
+  "likely_higher",
+  "likely_lower",
+  "mixed",
+] as const;
 export type ExperimentVerdict = (typeof EXPERIMENT_VERDICTS)[number];
 
 /** The `confidence` field of GET /api/performance/summary: how much data the summary rests on. */

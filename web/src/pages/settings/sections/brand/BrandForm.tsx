@@ -19,26 +19,25 @@ import { AccentPreview } from "./AccentPreview.js";
 import s from "./brand.module.css";
 import { useBrandCommit } from "./useBrandCommit.js";
 
-/** Name and accent, with the live preview. Remount (key) to reset the fields from the server. */
+/** Name and accent, with the live preview. */
 export function BrandForm({ brand }: { brand: BrandDto }) {
-  const [name, setName] = useState(brand.name);
-  const [accent, setAccent] = useState(brand.accent);
-  const [nativeColor, setNativeColor] = useState(brand.accent);
+  // Null until something is changed, so the fields follow what is stored.
+  const [editedName, setName] = useState<string | null>(null);
+  const [editedAccent, setAccent] = useState<string | null>(null);
+  const name = editedName ?? brand.name;
+  const accent = editedAccent ?? brand.accent;
   const { run, pending } = useAction();
   const commit = useBrandCommit();
   const toast = useToast();
 
   const nameResult = brandNameSchema.safeParse(name);
   const accentValid = HEX_COLOR.test(accent);
+  // The colour picker only takes a full colour, so a half-typed one leaves it on the saved one.
+  const nativeColor = accentValid ? accent.toLowerCase() : brand.accent;
   const accentOk = accentValid && checkAccent(accent).ok;
   const dirty = name !== brand.name || accent.toLowerCase() !== brand.accent;
   useUnsaved(dirty);
   const canSave = dirty && nameResult.success && accentOk;
-
-  function onHex(value: string) {
-    setAccent(value);
-    if (HEX_COLOR.test(value)) setNativeColor(value.toLowerCase());
-  }
 
   async function save() {
     if (!nameResult.success) return;
@@ -50,6 +49,8 @@ export function BrandForm({ brand }: { brand: BrandDto }) {
           brandSchema,
         );
         await commit();
+        setName(null);
+        setAccent(null);
       },
       { title: t("settings.brand.saveFailed") },
     );
@@ -100,15 +101,12 @@ export function BrandForm({ brand }: { brand: BrandDto }) {
                 className={s.colorInput}
                 aria-label={t("settings.brand.accent.pick")}
                 value={nativeColor}
-                onChange={(e) => {
-                  setNativeColor(e.target.value);
-                  setAccent(e.target.value);
-                }}
+                onChange={(e) => setAccent(e.target.value)}
               />
               <TextInput
                 mono
                 value={accent}
-                onChange={(e) => onHex(e.target.value.trim())}
+                onChange={(e) => setAccent(e.target.value.trim())}
                 spellCheck={false}
                 autoComplete="off"
                 maxLength={7}

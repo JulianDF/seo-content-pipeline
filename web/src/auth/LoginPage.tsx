@@ -1,6 +1,6 @@
 import { authResponseSchema } from "@scp/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api } from "../api/client.js";
 import { qk } from "../api/keys.js";
@@ -19,6 +19,7 @@ function messageFor(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "invalid_credentials") return t("login.error.invalid_credentials");
     if (err.code === "too_many_attempts") return t("login.error.too_many_attempts");
+    if (err.code === "busy") return t("login.error.busy");
   }
   return t("login.error.generic");
 }
@@ -34,9 +35,33 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  const from = (location.state as { from?: string } | null)?.from;
+  const state = location.state as { from?: string; logout?: true | "everywhere" } | null;
+  const from = state?.from;
   const target = from && from !== "/login" ? from : "/ideas";
-  if (me.data) return <Navigate to={target} replace />;
+
+  // Log out is a move to this page, so a page with unsaved input can ask first, while still
+  // signed in. The session ends once the move has happened.
+  const leaving = state?.logout !== undefined && Boolean(me.data);
+  const everywhere = state?.logout === "everywhere";
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!leaving || sent.current) return;
+    sent.current = true;
+    void api
+      .send("POST", everywhere ? "/api/auth/logout-everywhere" : "/api/auth/logout")
+      .catch(() => {
+        // Other devices are still signed in then, so say it.
+        if (everywhere) setError(t("login.error.logout_everywhere"));
+      })
+      .finally(() => {
+        qc.clear();
+        qc.setQueryData(qk.auth.me(), null);
+        navigate("/login", { replace: true });
+        sent.current = false;
+      });
+  }, [leaving, everywhere, qc, navigate]);
+
+  if (me.data && !leaving) return <Navigate to={target} replace />;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

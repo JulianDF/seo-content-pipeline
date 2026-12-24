@@ -7,6 +7,7 @@ import type { Logger } from "pino";
 import { registerCsrfHook } from "../auth/csrf.js";
 import { createGuards } from "../auth/guards.js";
 import { getSiteId } from "../auth/site.js";
+import { LoginThrottle } from "../auth/throttle.js";
 import type { Config } from "../config.js";
 import type { Db } from "../db/client.js";
 import { registerMediaRoute } from "../lib/media.js";
@@ -43,6 +44,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       typeof config.trustProxy === "number"
         ? (_address: string, hop: number) => hop < (config.trustProxy as number)
         : config.trustProxy,
+    // Fastify sets no limit on how long a client may take to send its request.
+    requestTimeout: 300_000,
     logger: {
       level: config.logLevel,
       redact: ["req.headers.authorization", "req.headers.cookie", "res.headers['set-cookie']"],
@@ -52,7 +55,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerErrorHandler(app);
   registerUsageLimitGuard(app, { db, getSiteId });
 
-  await app.register(fastifyCookie, { secret: config.appSecret });
+  await app.register(fastifyCookie);
 
   const https = config.baseUrl.startsWith("https:");
   await app.register(fastifyHelmet, {
@@ -75,6 +78,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     strictTransportSecurity: https,
   });
   registerCsrfHook(app, config);
+  // API answers hold private data. A route that may be cached sets its own header.
+  app.addHook("onRequest", async (req, reply) => {
+    if (req.routeOptions.url?.startsWith("/api/")) reply.header("Cache-Control", "no-store");
+  });
   allowEmptyJsonDelete(app);
 
   await registerUpload(app);
@@ -87,8 +94,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   registerHealthRoute(app, db);
-  registerAuthRoutes(app, { db, config, guards });
-  registerUserRoutes(app, { db, config, guards });
+  const throttle = new LoginThrottle();
+  registerAuthRoutes(app, { db, config, guards, throttle });
+  registerUserRoutes(app, { db, config, guards, throttle });
   registerJobRoutes(app, { db, config, guards, getSiteId });
   registerSettingsRoutes(app, {
     db,

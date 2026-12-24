@@ -1,4 +1,4 @@
-import type { ModelRole, Provider } from "@scp/shared";
+import type { Effort, ModelRole, Provider } from "@scp/shared";
 import type { Capability } from "./types.js";
 
 /**
@@ -48,7 +48,44 @@ export const ROLE_CAPABILITIES: Record<ModelRole, readonly Capability[]> = {
 export const DEFAULT_MAX_OUTPUT_TOKENS = 16000;
 /** Default number of web searches per research call. */
 export const DEFAULT_MAX_SEARCHES = 5;
-/** Per-request timeout for provider calls. */
+/** How long a provider may take to start answering. */
 export const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
-/** Retries handled by the SDKs for 429 and 5xx. */
-export const SDK_MAX_RETRIES = 2;
+/** How long one streamed answer may take in all. */
+export const ANSWER_DEADLINE_MS = 30 * 60 * 1000;
+/** How often a request is sent again after a temporary failure. */
+export const MAX_RESENDS = 2;
+
+/**
+ * Callers give `maxOutputTokens` as a budget for the visible answer. Models that think count the
+ * thinking in the same limit, so a budget sized for the text alone stops before the answer is
+ * complete (seen live: an 800-word draft cut off at 4,000 and again at 8,000 tokens). The
+ * adapters add this allowance, by the role's effort. It is a ceiling, not a thinking budget: the
+ * model may use less.
+ */
+export const THINKING_HEADROOM_TOKENS: Record<Effort, number> = {
+  low: 4_000,
+  medium: 8_000,
+  high: 16_000,
+};
+/** Upper bound for the output limit after the allowance, within the limit of current models. */
+export const MAX_TOKENS_CEILING = 64_000;
+
+/** The output limit of a request whose visible answer may use `answerTokens`. */
+export function maxTokensFor(answerTokens: number, effort: Effort = "medium"): number {
+  return Math.min(
+    answerTokens + THINKING_HEADROOM_TOKENS[effort],
+    Math.max(answerTokens, MAX_TOKENS_CEILING),
+  );
+}
+
+/**
+ * Price rules a provider publishes on top of its prices per token, which a person enters in
+ * Settings. Only Anthropic reports cache writes; it charges them at 1.25 times the input price.
+ */
+export const CACHE_WRITE_FACTOR = 1.25;
+/** Models whose requests cost more above a prompt size: every token of the request, by `factor`. */
+export const LONG_PROMPT_PRICES: readonly {
+  model: string;
+  aboveInputTokens: number;
+  factor: number;
+}[] = [{ model: "claude-haiku-5-5", aboveInputTokens: 100_000, factor: 5 }];

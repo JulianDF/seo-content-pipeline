@@ -233,7 +233,7 @@ export function Rules({ isAdmin }: { isAdmin: boolean }) {
       </div>
     );
   }
-  if (playbook.isError) {
+  if (playbook.isError && !playbook.data) {
     return (
       <Banner
         tone="danger"

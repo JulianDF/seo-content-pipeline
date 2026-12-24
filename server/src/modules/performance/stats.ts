@@ -1,9 +1,17 @@
 import type { Confidence } from "@scp/shared/performance";
-import { CONFIDENCE_HIGH_FROM_IMPRESSIONS, CONFIDENCE_LOW_BELOW_IMPRESSIONS } from "./constants.js";
+import {
+  CHANGE_HIGH_FROM_ERRORS,
+  CHANGE_HIGH_MARGIN,
+  CHANGE_MEDIUM_FROM_ERRORS,
+  CHANGE_MEDIUM_MARGIN,
+  CONFIDENCE_HIGH_FROM_IMPRESSIONS,
+  CONFIDENCE_LOW_BELOW_IMPRESSIONS,
+} from "./constants.js";
 
 /**
- * How far a comparison can be trusted, from impressions only: "low" when either period has fewer
- * than 200 impressions, "high" when every period has at least 1,000, otherwise "medium".
+ * How much data there is, from impressions only: "low" when any period has fewer than 200
+ * impressions, "high" when every period has at least 1,000, otherwise "medium". It says nothing
+ * about a change in clicks: use `changeConfidence` for that.
  */
 export function confidenceFor(impressions: readonly number[]): Confidence {
   const least = Math.min(...impressions);
@@ -14,6 +22,33 @@ export function confidenceFor(impressions: readonly number[]): Confidence {
 const RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2 };
 export function atLeast(c: Confidence, min: Confidence): boolean {
   return RANK[c] >= RANK[min];
+}
+
+type Counts = { clicks: number; impressions: number };
+
+/** How many standard errors apart two click counts are (0 when both are 0). */
+export function clickDifferenceErrors(a: number, b: number): number {
+  return a + b > 0 ? Math.abs(a - b) / Math.sqrt(a + b) : 0;
+}
+
+/**
+ * How far a change in clicks between two periods can be trusted. "low" means that chance alone
+ * can explain it, or that there are too few impressions, and no change should be shown.
+ */
+export function changeConfidence(before: Counts, after: Counts): Confidence {
+  const errors = clickDifferenceErrors(before.clicks, after.clicks);
+  const margin =
+    before.clicks > 0 && after.clicks > 0
+      ? 2 * Math.sqrt(1 / before.clicks + 1 / after.clicks)
+      : Number.POSITIVE_INFINITY;
+  const clicks: Confidence =
+    errors >= CHANGE_HIGH_FROM_ERRORS || margin <= CHANGE_HIGH_MARGIN
+      ? "high"
+      : errors >= CHANGE_MEDIUM_FROM_ERRORS || margin <= CHANGE_MEDIUM_MARGIN
+        ? "medium"
+        : "low";
+  const volume = confidenceFor([before.impressions, after.impressions]);
+  return RANK[clicks] < RANK[volume] ? clicks : volume;
 }
 
 /** Quantile with linear interpolation (type 7). `sorted` must be ascending and not empty. */

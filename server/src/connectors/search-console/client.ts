@@ -86,6 +86,10 @@ export class SearchConsoleClient {
     this.rowLimit = Math.min(opts.rowLimit ?? MAX_ROW_LIMIT, MAX_ROW_LIMIT);
   }
 
+  get property(): string {
+    return this.opts.property;
+  }
+
   /** Lists the properties the account can see and checks that the configured one is among them. */
   async testConnection(): Promise<ConnectionTest> {
     let sites: { siteUrl: string; permissionLevel: string }[];

@@ -10,6 +10,8 @@
 # Stored API keys and connection secrets are encrypted with APP_SECRET. The APP_SECRET in your
 # .env must be the same as when the backup was made, or those secrets cannot be read.
 set -eu
+# Everything written here is private, also the unpacked parts while the script runs.
+umask 077
 
 # --help prints the header above and exits before anything else runs (no docker, no files).
 for arg in "$@"; do
@@ -86,7 +88,9 @@ KEEP_WORK=0
 cleanup() {
   _code=$?
   trap - EXIT INT TERM
-  if [ "$STAGE" != "done" ] && [ "$STAGE" != "prepare" ]; then
+  if [ "$STAGE" = "swapped" ]; then
+    echo "restore: the restored data stays in place. Nothing was put back." >&2
+  elif [ "$STAGE" != "done" ] && [ "$STAGE" != "prepare" ]; then
     echo "restore: failed. Putting the previous data back..." >&2
     case "$STAGE" in
       media_swapping)
@@ -154,7 +158,7 @@ echo "  - the database 'scp' in the db container of project '$PROJECT'"
 echo "  - the media volume '$MEDIA_VOLUME'"
 echo "The app and worker will be stopped and then started again."
 echo "The backup is restored into a temporary database and volume first; your current data is"
-echo "replaced only if that works."
+echo "replaced only if that works. Everyone must sign in again afterwards."
 if [ "$YES" -ne 1 ]; then
   echo
   echo "Nothing was changed. Run again with --yes to restore."
@@ -169,6 +173,9 @@ docker compose exec -T db psql -U scp -d postgres -v ON_ERROR_STOP=1 -q \
   -c "drop database if exists $TMP_DB with (force)" -c "create database $TMP_DB"
 docker compose exec -T db pg_restore -U scp -d "$TMP_DB" --no-owner --exit-on-error < "$WORK/db.dump" \
   || die "the database dump could not be restored."
+# Sessions that ended since the backup (log out, password change) must not work again.
+docker compose exec -T db psql -U scp -d "$TMP_DB" -v ON_ERROR_STOP=1 -q -c "truncate table sessions" \
+  || die "the login sessions in the backup could not be removed."
 
 echo "Restoring the media into a temporary volume..."
 docker volume create "$TMP_VOLUME" >/dev/null
@@ -221,3 +228,5 @@ STAGE=done
 docker compose exec -T db psql -U scp -d postgres -q \
   -c "drop database if exists $OLD_DB with (force)" >/dev/null 2>&1 || true
 echo "Restore complete. The app is healthy."
+echo "Everyone must sign in again. Users and passwords are as they were in the backup: check"
+echo "Settings, Users for accounts that were removed or disabled since then."

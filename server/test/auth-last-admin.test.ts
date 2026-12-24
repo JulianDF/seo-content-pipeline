@@ -69,9 +69,9 @@ describe("last enabled admin", () => {
     expect(enabled.filter((u) => u.disabledAt === null)).toHaveLength(1);
   });
 
-  it("re-enables a disabled bootstrap admin at start", async () => {
+  it("re-enables a disabled bootstrap admin at start when no other admin is left", async () => {
     await setupApp(t);
-    await t.db.update(users).set({ disabledAt: new Date() }).where(eq(users.username, "admin"));
+    await t.db.update(users).set({ disabledAt: new Date() }).where(eq(users.role, "admin"));
     const res = await ensureAdminUser(t.db, testConfig(t));
     expect(res.created).toBe(false);
     const [row] = await t.db.select().from(users).where(eq(users.username, "admin"));

@@ -16,16 +16,19 @@ import { articles, ideas, jobs, searchMetrics, searchQueries, wpPosts } from "..
 import { getConnection } from "../../lib/connections.js";
 import { getInternalState, setInternalState } from "../../lib/internal-state.js";
 import {
+  CHANGE_MEDIUM_FROM_ERRORS,
   DECLINE_MIN_CLICKS_LOST,
   DECLINE_MIN_POST_AGE_DAYS,
   DECLINE_MIN_RELATIVE_DROP,
   DECLINE_REJECTED_COOLDOWN_DAYS,
+  OUTCOME_MIN_DAYS_LIVE,
   OUTCOME_WINDOW_DAYS,
   OVERLAP_MAX_POSITION,
+  SITE_TREND_MIN_CLICKS,
 } from "./constants.js";
 import { addDays, diffDays, pacificDate, utcDate } from "./dates.js";
 import { missingDates } from "./gaps.js";
-import { atLeast, confidenceFor } from "./stats.js";
+import { atLeast, changeConfidence, clickDifferenceErrors, confidenceFor } from "./stats.js";
 import { normalizeKeyword } from "./urls.js";
 
 export const SYNC_JOB = "performance.sync";
@@ -104,6 +107,10 @@ export type PagePerformance = {
   };
   /** Days of the current period on which the page had impressions. */
   days_with_data: number;
+  /**
+   * How far the change in clicks can be trusted. "low" when chance can explain it, or when a day
+   * of either period has no stored data for the whole site: then no change should be shown.
+   */
   confidence: Confidence;
   period: { days: number; current: Period; previous: Period };
 };
@@ -180,6 +187,8 @@ export async function getPagePerformance(
     )
     .groupBy(searchMetrics.wpPostId);
   const byPost = new Map(agg.map((a) => [a.id as string, a]));
+  const covered =
+    (await missingDates(db, siteId, { start: previous.start, end: current.end })) === 0;
 
   const posts = await db
     .select()
@@ -223,7 +232,7 @@ export async function getPagePerformance(
           cur.position !== null && prev.position !== null ? r2(cur.position - prev.position) : null,
       },
       days_with_data: a?.daysWithData ?? 0,
-      confidence: confidenceFor([cur.impressions, prev.impressions]),
+      confidence: covered ? changeConfidence(prev, cur) : "low",
       period: { days, current, previous },
     };
   });
@@ -326,7 +335,7 @@ export async function loadRankingIndex(
   const periods = await getQueryPeriods(db, siteId);
   if (!periods) return EMPTY_RANKING_INDEX;
   const pages = await db
-    .selectDistinct({
+    .select({
       url: searchMetrics.pageUrl,
       postId: searchMetrics.wpPostId,
       title: wpPosts.title,
@@ -340,7 +349,10 @@ export async function loadRankingIndex(
         isNotNull(searchMetrics.wpPostId),
         opts.postId ? eq(searchMetrics.wpPostId, opts.postId) : undefined,
       ),
-    );
+    )
+    // An address that moved to another post belongs to the post it was linked to last.
+    .groupBy(searchMetrics.pageUrl, searchMetrics.wpPostId, wpPosts.title, wpPosts.url)
+    .orderBy(sql`max(${searchMetrics.date})`);
   const pageToPost = new Map(pages.map((p) => [p.url, p]));
   if (pageToPost.size === 0) return { ...EMPTY_RANKING_INDEX, periods };
 
@@ -405,6 +417,31 @@ export async function loadRankingIndex(
     byPost.set(entry.wpPostId, [...(byPost.get(entry.wpPostId) ?? []), entry]);
   }
   return { periods, byKeyword, byPost };
+}
+
+export type LosingQuery = { query: string; clicks_before: number; clicks_after: number };
+
+/**
+ * The queries of one post that lost the most clicks against the previous window, those that no
+ * longer appear at all included.
+ */
+export async function getLosingQueries(
+  db: Db,
+  siteId: string,
+  wpPostId: string,
+  limit: number,
+): Promise<LosingQuery[]> {
+  const index = await loadRankingIndex(db, siteId, { postId: wpPostId });
+  const lost = (e: IndexEntry) => e.previous_clicks - e.clicks;
+  return (index.byPost.get(wpPostId) ?? [])
+    .filter((e) => lost(e) > 0)
+    .sort((a, b) => lost(b) - lost(a) || (a.query < b.query ? -1 : 1))
+    .slice(0, limit)
+    .map((e) => ({
+      query: e.query,
+      clicks_before: e.previous_clicks,
+      clicks_after: e.clicks,
+    }));
 }
 
 /** Top queries of one post in the current window, most clicks first. */
@@ -472,7 +509,10 @@ export function findRankingOverlap(index: RankingIndex, keyword: string): Rankin
 
 export type OutcomeAttributes = {
   cluster: string | null;
-  /** The article's own word count; its band is derived from all articles analysed together. */
+  /**
+   * Words of the post in WordPress, not of the first draft. Its band is derived from all
+   * articles analysed together. Null when the post has no readable text.
+   */
   word_count: number | null;
   intent: string | null;
   playbook_version: number | string | null;
@@ -501,6 +541,13 @@ export type ArticleOutcome = {
   /** False while stored data does not yet reach the end of the window. */
   window_28_complete: boolean;
   window_29_56_complete: boolean;
+  /** Online for 60 days with stored data and never shown in Google. Its zeros are results. */
+  never_appeared: boolean;
+  /**
+   * Whether the article may be compared with others: online long enough, and either its first 28
+   * days are complete or it never appeared.
+   */
+  comparable: boolean;
   /** Average position for the target keyword in the current query window, if it appears. */
   keyword_position: number | null;
   confidence: Confidence;
@@ -513,7 +560,10 @@ function numOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-export function outcomeAttributes(raw: Record<string, unknown>): OutcomeAttributes {
+function outcomeAttributes(
+  raw: Record<string, unknown>,
+  publishedWords: number,
+): OutcomeAttributes {
   const exp: Record<string, string> = {};
   const e = raw.experiment;
   if (typeof e === "object" && e !== null && !Array.isArray(e)) {
@@ -522,7 +572,7 @@ export function outcomeAttributes(raw: Record<string, unknown>): OutcomeAttribut
   const pv = raw.playbook_version;
   return {
     cluster: str(raw.cluster_name) ?? str(raw.cluster_id),
-    word_count: numOrNull(raw.word_count),
+    word_count: publishedWords > 0 ? publishedWords : null,
     intent: str(raw.intent),
     playbook_version: typeof pv === "number" || typeof pv === "string" ? pv : null,
     revised: typeof raw.revised === "boolean" ? raw.revised : null,
@@ -546,6 +596,9 @@ export async function getArticleOutcomes(
       targetKeyword: articles.targetKeyword,
       pushedAt: articles.pushedAt,
       postId: wpPosts.id,
+      postStatus: wpPosts.status,
+      publishedAt: wpPosts.publishedAt,
+      publishedWords: wpPosts.wordCount,
     })
     .from(articles)
     .innerJoin(
@@ -586,6 +639,12 @@ export async function getArticleOutcomes(
     perPost.set(r.postId, days);
   }
   const rankings = await loadRankingIndex(db, siteId);
+  const storedDays = (
+    await db
+      .selectDistinct({ date: sql<string>`${searchMetrics.date}::text` })
+      .from(searchMetrics)
+      .where(and(eq(searchMetrics.siteId, siteId), gte(searchMetrics.date, earliest)))
+  ).map((r) => r.date);
 
   return pushed.map((a): ArticleOutcome => {
     const pushedAt = a.pushedAt as Date;
@@ -618,6 +677,13 @@ export async function getArticleOutcomes(
       first !== null && dataEnd !== null && dataEnd >= addDays(first, OUTCOME_WINDOW_DAYS - 1);
     const w2Complete =
       first !== null && dataEnd !== null && dataEnd >= addDays(first, 2 * OUTCOME_WINDOW_DAYS - 1);
+    // A push makes a draft, which a person publishes later.
+    const publishDate = a.publishedAt ? pacificDate(a.publishedAt) : pushDate;
+    // biome-ignore lint/complexity/useMathMinMax: ISO dates, not numbers
+    const liveFrom = publishDate > pushDate ? publishDate : pushDate;
+    const daysLive = storedDays.filter((d) => d >= liveFrom).length;
+    const oldEnough = daysLive >= OUTCOME_MIN_DAYS_LIVE;
+    const neverAppeared = oldEnough && first === null && a.postStatus === "publish";
     const kw = normalizeKeyword(a.targetKeyword);
     const kwEntry = kw
       ? (rankings.byKeyword.get(kw) ?? []).find((e) => e.wpPostId === a.postId && e.impressions > 0)
@@ -627,7 +693,7 @@ export async function getArticleOutcomes(
       kind: a.kind,
       wp_post_id: a.postId,
       title: a.title,
-      attributes: outcomeAttributes(a.attributes),
+      attributes: outcomeAttributes(a.attributes, a.publishedWords),
       target_keyword: a.targetKeyword,
       pushed_at: pushedAt.toISOString(),
       days_since_push: Math.max(0, diffDays(pushDate, pacificDate(now))),
@@ -638,6 +704,8 @@ export async function getArticleOutcomes(
       impressions_29_56: i2,
       window_28_complete: w1Complete,
       window_29_56_complete: w2Complete,
+      never_appeared: neverAppeared,
+      comparable: oldEnough && (w1Complete || neverAppeared),
       keyword_position: kwEntry ? kwEntry.position : null,
       confidence: confidenceFor(w2Complete ? [i1, i2] : [i1]),
     };
@@ -646,11 +714,53 @@ export async function getArticleOutcomes(
 
 // ---- Declining posts ----
 
+/** Clicks of the site's other posts in the two periods, or null when too few to show a trend. */
+export type SiteTrend = { clicks_before: number; clicks_after: number } | null;
+
 export type DecliningPost = PagePerformance & {
   clicks_lost: number;
   /** Share of the previous clicks that was lost, for example 0.45. */
   relative_drop: number;
+  site_trend: SiteTrend;
 };
+
+/**
+ * Posts that lost clicks beyond what the rest of the site lost. `perf` must hold all posts of
+ * the site. A post counts when its clicks fell by at least 30% and 20 clicks against its own
+ * previous period, and also against what it would have had if it had followed the site's other
+ * posts. A growing site does not raise that expectation: a steady post is not declining. When the
+ * other posts have too few clicks to show a trend, `site_trend` is null and only the post's own
+ * change counts.
+ */
+export function selectDeclining(
+  perf: readonly PagePerformance[],
+  minConfidence: Confidence = "medium",
+): DecliningPost[] {
+  const total = (f: (p: PagePerformance) => number) => perf.reduce((n, p) => n + f(p), 0);
+  const allBefore = total((p) => p.previous.clicks);
+  const allAfter = total((p) => p.clicks);
+  const fell = (from: number, to: number) =>
+    from - to >= DECLINE_MIN_CLICKS_LOST && (from - to) / from >= DECLINE_MIN_RELATIVE_DROP;
+  return perf.flatMap((p) => {
+    const before = p.previous.clicks;
+    if (!atLeast(p.confidence, minConfidence) || !fell(before, p.clicks)) return [];
+    const others = { clicks_before: allBefore - before, clicks_after: allAfter - p.clicks };
+    const trend = others.clicks_before >= SITE_TREND_MIN_CLICKS ? others : null;
+    const expected = trend
+      ? before * Math.min(1, trend.clicks_after / trend.clicks_before)
+      : before;
+    if (!fell(expected, p.clicks)) return [];
+    if (clickDifferenceErrors(expected, p.clicks) < CHANGE_MEDIUM_FROM_ERRORS) return [];
+    return [
+      {
+        ...p,
+        clicks_lost: before - p.clicks,
+        relative_drop: Math.round(((before - p.clicks) / before) * 10_000) / 10_000,
+        site_trend: trend,
+      },
+    ];
+  });
+}
 
 export type DecliningOptions = {
   asOf?: string;
@@ -749,8 +859,8 @@ export async function decliningDataGaps(
 }
 
 /**
- * Posts whose clicks in the last 28 days fell by at least 30% and by at least 20 clicks against
- * the 28 days before, with at least medium confidence. Left out: posts younger than 90 days,
+ * Posts whose clicks in the last 28 days fell against the 28 days before, and by more than the
+ * rest of the site (see `selectDeclining`), with at least medium confidence. Left out: posts younger than 90 days,
  * posts blocked by an open idea, an open refresh article or a recent decision (see
  * `refreshBlockedPosts`), and everything when either window has days with no stored data.
  */
@@ -766,20 +876,10 @@ export async function findDecliningPosts(
     days: 28,
     ...(opts.asOf ? { asOf: opts.asOf } : {}),
   });
-  const candidates = perf
-    .filter((p) => {
-      const lost = p.previous.clicks - p.clicks;
-      const drop = p.previous.clicks > 0 ? lost / p.previous.clicks : 0;
-      return (
-        drop >= DECLINE_MIN_RELATIVE_DROP &&
-        lost >= DECLINE_MIN_CLICKS_LOST &&
-        atLeast(p.confidence, opts.minConfidence ?? "medium")
-      );
-    })
-    .filter((p) => {
-      if (!p.published_at) return false;
-      return diffDays(utcDate(new Date(p.published_at)), utcDate(now)) >= DECLINE_MIN_POST_AGE_DAYS;
-    });
+  const candidates = selectDeclining(perf, opts.minConfidence).filter((p) => {
+    if (!p.published_at) return false;
+    return diffDays(utcDate(new Date(p.published_at)), utcDate(now)) >= DECLINE_MIN_POST_AGE_DAYS;
+  });
   if (candidates.length === 0) return [];
   const blocked = await refreshBlockedPosts(
     db,
@@ -790,12 +890,6 @@ export async function findDecliningPosts(
 
   return candidates
     .filter((c) => !blocked.has(c.wp_post_id))
-    .map((c) => ({
-      ...c,
-      clicks_lost: c.previous.clicks - c.clicks,
-      relative_drop:
-        Math.round(((c.previous.clicks - c.clicks) / c.previous.clicks) * 10_000) / 10_000,
-    }))
     .sort((a, b) => b.clicks_lost - a.clicks_lost || (a.wp_post_id < b.wp_post_id ? -1 : 1));
 }
 

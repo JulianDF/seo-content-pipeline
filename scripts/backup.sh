@@ -7,6 +7,8 @@
 # Needs the db container to be running. The app can keep running during a backup.
 # The backup file holds your content and your encrypted API keys. Keep it private.
 set -eu
+# Everything written here is private, also the unpacked parts while the script runs.
+umask 077
 
 case "${1:-}" in
   -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;

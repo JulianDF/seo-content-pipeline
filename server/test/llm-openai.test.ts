@@ -5,6 +5,7 @@ import type { Model } from "openai/resources/models";
 import type { Response, ResponseOutputMessage } from "openai/resources/responses/responses";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { THINKING_HEADROOM_TOKENS } from "../src/llm/defaults.js";
 import {
   LlmAbortedError,
   ProviderAuthError,
@@ -82,6 +83,7 @@ function stub(replies: Reply[]) {
       keys.push(k);
       return client;
     },
+    resendDelayMs: 0,
   });
   return { adapter, calls, keys };
 }
@@ -117,7 +119,7 @@ describe("openai adapter", () => {
     expect(calls[0]?.body).toEqual({
       model: "model-under-test",
       instructions: "Be brief.",
-      max_output_tokens: 300,
+      max_output_tokens: 300 + THINKING_HEADROOM_TOKENS.medium,
       store: false,
       input: [
         {
@@ -262,7 +264,7 @@ describe("openai adapter", () => {
       input: "q",
       tools: [{ type: "web_search" }],
       max_tool_calls: 4,
-      max_output_tokens: 900,
+      max_output_tokens: 900 + THINKING_HEADROOM_TOKENS.medium,
       store: false,
     });
     expect(res.text).toBe("Result");
@@ -374,7 +376,8 @@ describe("openai adapter", () => {
     const bad = mapOpenAIError(new OpenAI.BadRequestError(400, {}, KEY, h));
     expect(bad).toBeInstanceOf(ProviderRequestError);
     expect(bad.message).not.toContain(KEY);
-    const { adapter } = stub([new OpenAI.RateLimitError(429, {}, "x", h)]);
+    const limited = () => new OpenAI.RateLimitError(429, {}, "x", h);
+    const { adapter } = stub([limited(), limited(), limited()]);
     await expect(adapter.embed(ctx, ["a"])).rejects.toBeInstanceOf(ProviderRateLimitError);
   });
 });

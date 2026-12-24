@@ -1,10 +1,15 @@
 import type { ModelRole, Provider } from "@scp/shared";
+import type { Usage } from "./types.js";
 
 /**
  * Base class for every error the LLM layer throws. `message` is always safe to show a user:
  * it never contains an API key, a prompt or a provider response body.
  */
 export class LlmError extends Error {
+  /** What the failed call used, when the provider may have billed it. */
+  usage?: Usage;
+  /** True when `usage` holds an estimate: the provider's own count never arrived. */
+  usageEstimated?: boolean;
   constructor(
     public readonly code: string,
     message: string,

@@ -254,7 +254,7 @@ function DocumentDialog({
         <SectionLoading>
           <Skeleton lines={5} />
         </SectionLoading>
-      ) : editing?.mode === "edit" && detail.isError ? (
+      ) : editing?.mode === "edit" && detail.isError && !detail.data ? (
         <Banner tone="danger" title={t("settings.doc.loadFailed")}>
           {describeError(detail.error)}
         </Banner>

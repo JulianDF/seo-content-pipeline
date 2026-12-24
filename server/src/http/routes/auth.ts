@@ -3,15 +3,17 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { recordEvent } from "../../auth/events.js";
 import { type Guards, sessionToken } from "../../auth/guards.js";
+import { HashQueueFullError } from "../../auth/hash-queue.js";
 import { hashPassword, verifyPassword } from "../../auth/password.js";
 import {
   clearSessionCookie,
   createSession,
   deleteSessionByToken,
+  deleteUserSessions,
   resolveSession,
   setSessionCookie,
 } from "../../auth/sessions.js";
-import { LoginThrottle } from "../../auth/throttle.js";
+import type { LoginThrottle } from "../../auth/throttle.js";
 import type { Config } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { users } from "../../db/schema.js";
@@ -26,10 +28,13 @@ function getDummyHash(): Promise<string> {
 
 export function registerAuthRoutes(
   app: FastifyInstance,
-  deps: { db: Db; config: Config; guards: Guards; throttle?: LoginThrottle },
+  deps: { db: Db; config: Config; guards: Guards; throttle: LoginThrottle },
 ): void {
-  const { db, config, guards } = deps;
-  const throttle = deps.throttle ?? new LoginThrottle();
+  const { db, config, guards, throttle } = deps;
+  // Made at start, or the first unknown username after a restart would take twice as long.
+  void getDummyHash().catch(() => {
+    dummyHash = undefined;
+  });
 
   app.post("/api/auth/login", async (req, reply) => {
     const parsed = loginRequestSchema.safeParse(req.body);
@@ -45,20 +50,32 @@ export function registerAuthRoutes(
         .send({ error: "too_many_attempts" });
     }
 
+    // Many recent attempts on this name, from any client, slow it down. They never refuse it.
+    await slot.wait();
     const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
-    const ok = await verifyPassword(password, user ? user.passwordHash : await getDummyHash());
+    let ok: boolean;
+    try {
+      const hash = user ? user.passwordHash : await getDummyHash();
+      ok = await verifyPassword(password, hash, slot.rank);
+    } catch (err) {
+      // The password was never checked, so this does not count as a guess.
+      if (err instanceof HashQueueFullError) slot.cancel();
+      throw err;
+    }
     // A disabled account gets the same answer as a wrong password, so a username is not revealed.
-    if (!user || !ok || user.disabledAt) {
+    // So does a password that was changed while it was being checked.
+    const session = user && ok && !user.disabledAt ? await createSession(db, user) : null;
+    if (!user || !session) {
       await recordEvent(db, {
         type: "auth.login_failed",
-        data: { username: username.slice(0, 100), ip: req.ip },
+        // An unknown name may be a password typed into the wrong field, so it is not kept.
+        data: { username: user ? user.username : null, ip: req.ip },
       });
       return reply.code(401).send({ error: "invalid_credentials" });
     }
 
     slot.release();
-    const token = await createSession(db, user.id);
-    setSessionCookie(reply, config, token);
+    setSessionCookie(reply, config, session.token, session.expiresAt);
     await recordEvent(db, {
       type: "auth.login_succeeded",
       actorUserId: user.id,
@@ -82,6 +99,24 @@ export function registerAuthRoutes(
     }
     return reply.code(204).send();
   });
+
+  /** Ends every session of the signed-in user, including this one. */
+  app.post(
+    "/api/auth/logout-everywhere",
+    { preHandler: guards.requireUser },
+    async (req, reply) => {
+      const user = req.user;
+      if (!user) throw new Error("requireUser did not set req.user");
+      await deleteUserSessions(db, user.id);
+      clearSessionCookie(reply, config);
+      await recordEvent(db, {
+        type: "auth.logout_everywhere",
+        actorUserId: user.id,
+        subjectId: user.id,
+      });
+      return reply.code(204).send();
+    },
+  );
 
   app.get(
     "/api/auth/me",

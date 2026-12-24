@@ -78,6 +78,7 @@ function result(
   label: string,
   mean: Record<string, number>,
   spread: Record<string, number> | null,
+  cases = 5,
 ): EvalResult {
   const m = { ...run(), ...mean };
   const s = spread
@@ -103,7 +104,14 @@ function result(
     models: [],
     playbook: { source: "seed playbook", rules: 0, version: 1 },
     reps: spread ? 2 : 1,
-    cases: [{ id: "x", language: "en", target_words: 600, runs: [], mean: m, spread: s }],
+    cases: Array.from({ length: cases }, (_, i) => ({
+      id: `case-${i}`,
+      language: "en",
+      target_words: 600,
+      runs: [],
+      mean: m,
+      spread: s,
+    })),
     overall: { mean: m, spread: s },
     tokens: {},
   };
@@ -127,6 +135,24 @@ describe("compare", () => {
     expect(by.brief_fit).toMatchObject({ diff: -1, verdict: "worse" });
     // Closer to the target length is better.
     expect(by.length_ratio?.verdict).toBe("better");
+  });
+
+  it("judges neither single cases nor a run over a few of them", () => {
+    // Every case scored one point more with no spread at all, as two lucky runs can.
+    const before = result("a", { accuracy: 4 }, { accuracy: 0 });
+    const after = result("b", { accuracy: 5 }, { accuracy: 0 });
+    const rows = compareResults(before, after).filter((r) => r.metric === "accuracy");
+    expect(rows.find((r) => r.scope === "overall")?.verdict).toBe("better");
+    expect(rows.filter((r) => r.scope !== "overall").map((r) => r.verdict)).toEqual(
+      Array(5).fill("not judged"),
+    );
+    const few = compareResults(
+      result("a", { accuracy: 4 }, { accuracy: 0 }, 4),
+      result("b", { accuracy: 5 }, { accuracy: 0 }, 5),
+    );
+    expect(few.find((r) => r.scope === "overall" && r.metric === "accuracy")?.verdict).toBe(
+      "not judged",
+    );
   });
 
   it("says when no spread was measured", () => {

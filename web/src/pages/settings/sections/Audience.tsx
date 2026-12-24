@@ -205,7 +205,7 @@ function SeedTopics({ admin }: { admin: boolean }) {
         <SectionLoading>
           <Skeleton lines={2} />
         </SectionLoading>
-      ) : profile.isError ? (
+      ) : profile.isError && !profile.data ? (
         <Banner tone="danger" title={t("settings.site.loadFailed")}>
           {describeError(profile.error)}
         </Banner>

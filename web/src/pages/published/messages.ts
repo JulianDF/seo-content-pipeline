@@ -47,7 +47,7 @@ export const publishedMessages = {
   "published.period.90": "90 days",
   "published.slipping": "Slipping",
   "published.slipping.help":
-    "Slipping: clicks down 30% or more and at least 20 clicks, against the period before, with enough data to trust it.",
+    "Slipping: clicks down 30% or more and at least 20 clicks, against the period before and also against the site's other posts, with enough data to trust it.",
   "published.slipping.only": "Show only slipping posts",
 
   // table
@@ -76,9 +76,9 @@ export const publishedMessages = {
   "published.confidence.medium": "Medium confidence",
   "published.confidence.high": "High confidence",
   "published.confidence.label": "Confidence",
-  "published.change.tooLittle": "Too little data",
+  "published.change.tooLittle": "Not enough data",
   "published.change.tooLittleHelp":
-    "Fewer than 200 impressions in one of the two periods. A change this size can be chance.",
+    "Not enough to call it a change: it can be chance, a period has fewer than 200 impressions, or days without stored data.",
   "published.change.none": "No earlier data",
   "published.change.up": "up {percent} from the previous period",
   "published.change.down": "down {percent} from the previous period",
@@ -190,10 +190,10 @@ export const publishedMessages = {
   "published.ba.notes": "Notes on the data",
   "published.ba.prompt": "Choose a day to compare.",
   "published.ba.loadFailed": "Could not load the comparison.",
-  "published.ba.tooLittle": "Too little data",
-  "published.ba.incomplete": "Window not complete yet",
+  "published.ba.tooLittle": "Not enough data",
+  "published.ba.incomplete": "Not enough data",
   "published.ba.incomplete.body":
-    "One of the two windows is not over, or has days without stored data, so no change is shown. Check back once the data covers both windows.",
+    "One of the two windows has days without stored data, so no change is shown. The notes above say which. Choose fewer days, or check back once the data covers both windows.",
   "published.ba.betterPosition": "{n} places higher",
   "published.ba.worsePosition": "{n} places lower",
   "published.ba.samePosition": "no change",
@@ -236,13 +236,14 @@ export const publishedMessages = {
   "published.exp.verdict.not_enough_data": "Not enough data",
   "published.exp.verdict.likely_higher": "Likely higher",
   "published.exp.verdict.likely_lower": "Likely lower",
+  "published.exp.verdict.mixed": "Some higher, some lower",
   "published.exp.verdict.note":
     "A difference between groups is not proof that the choice caused it.",
   "published.exp.measure": "Measured: {measure}",
   "published.exp.needs": "Needs {count} more",
   "published.exp.enough": "Enough articles",
   "published.exp.groups": "Groups",
-  "published.exp.noGroups": "No group has an article with 28 days of data yet.",
+  "published.exp.noGroups": "No article is old enough to compare yet.",
   "published.exp.groupsCaption": "Groups in {name}",
   "published.exp.group": "Group",
   "published.exp.articles": "Articles",
@@ -251,12 +252,13 @@ export const publishedMessages = {
   "published.exp.spread": "Middle half",
   "published.exp.vsBase": "Difference in median clicks",
   "published.exp.base": "Comparison base (largest group)",
-  "published.exp.interval": "{diff} (95% interval {low} to {high})",
+  "published.exp.interval": "({level}% interval {low} to {high})",
   "published.exp.lowConf": "{count} low confidence",
+  "published.exp.neverAppeared": "{count} never shown in Google",
   "published.exp.excluded": "Left out",
   "published.exp.excludedRefresh": "{count} refresh articles",
-  "published.exp.excludedWaiting": "{count} still waiting for 28 days of data",
+  "published.exp.excludedWaiting": "{count} not online long enough yet",
   "published.exp.excludedUntagged": "{count} without a value for this choice",
   "published.exp.minGroup":
-    "At least {count} articles per group are needed before a difference is reported.",
+    "At least {count} articles in each of two groups are needed before a difference is reported.",
 } as const;

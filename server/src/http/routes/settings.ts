@@ -1,9 +1,10 @@
 import { PROVIDERS } from "@scp/shared";
 import { and, count, eq, gte, isNull, lt, sql, sum } from "drizzle-orm";
-import type { FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
+import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { Config } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { llmCalls } from "../../db/schema.js";
+import { recordEvent } from "../../lib/events.js";
 import { invalidRequest } from "../../lib/validation.js";
 import { CapabilityError, LlmError, StoredKeyUnreadableError } from "../../llm/errors.js";
 import { defaultAdapters } from "../../llm/registry.js";
@@ -69,6 +70,14 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
   const invalid = { error: "invalid_request" } as const;
   const timeoutMs = deps.providerTimeoutMs ?? PROVIDER_TIMEOUT_MS;
 
+  /** Audit log entry: what was changed and by whom, never the key or the value. */
+  const audit = (
+    req: FastifyRequest,
+    siteId: string,
+    type: string,
+    data: Record<string, string | boolean>,
+  ) => recordEvent(db, { siteId, type, actorUserId: req.user?.id ?? null, data });
+
   /** testKey with the time limit; a timeout is reported as a failed test, never thrown. */
   const testKeyLimited = async (provider: (typeof PROVIDERS)[number], key: string) => {
     try {
@@ -125,6 +134,10 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     }
     const siteId = await getSiteId(db);
     await storeKey(credDeps, siteId, provider, body.data.key);
+    await audit(req, siteId, "settings.provider_key_saved", {
+      provider,
+      tested: query.data.skip_test !== "true",
+    });
     const summary = (await listKeys(credDeps, siteId)).find((k) => k.provider === provider);
     return { provider, key: summary ?? null };
   });
@@ -132,8 +145,10 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
   app.delete("/api/settings/providers/:provider", admin, async (req, reply) => {
     const params = providerParamsSchema.safeParse(req.params);
     if (!params.success) return reply.code(400).send(invalidRequest(params));
-    const removed = await deleteKey(credDeps, await getSiteId(db), params.data.provider);
+    const siteId = await getSiteId(db);
+    const removed = await deleteKey(credDeps, siteId, params.data.provider);
     if (!removed) return reply.code(404).send({ error: "not_found" });
+    await audit(req, siteId, "settings.provider_key_removed", { provider: params.data.provider });
     return reply.code(204).send();
   });
 
@@ -190,22 +205,26 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     const params = roleParamsSchema.safeParse(req.params);
     const body = putModelRoleBodySchema.safeParse(req.body);
     if (!params.success || !body.success) return reply.code(400).send(invalidRequest(params, body));
+    const siteId = await getSiteId(db);
     try {
-      await setRole(roleDeps, await getSiteId(db), params.data.role, body.data);
+      await setRole(roleDeps, siteId, params.data.role, body.data);
     } catch (err) {
       if (err instanceof CapabilityError) {
         return reply.code(400).send({ error: err.code, message: err.message });
       }
       throw err;
     }
-    const roles = await describeRoles(roleDeps, await getSiteId(db));
+    await audit(req, siteId, "settings.model_role_saved", { role: params.data.role });
+    const roles = await describeRoles(roleDeps, siteId);
     return { role: roles.find((r) => r.role === params.data.role) };
   });
 
   app.delete("/api/settings/models/:role", admin, async (req, reply) => {
     const params = roleParamsSchema.safeParse(req.params);
     if (!params.success) return reply.code(400).send(invalidRequest(params));
-    await clearRole(roleDeps, await getSiteId(db), params.data.role);
+    const siteId = await getSiteId(db);
+    await clearRole(roleDeps, siteId, params.data.role);
+    await audit(req, siteId, "settings.model_role_reset", { role: params.data.role });
     return reply.code(204).send();
   });
 
@@ -337,7 +356,10 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     const key = params.data.key;
     if (!isSettingKey(key)) return reply.code(404).send({ error: "unknown_setting" });
     try {
-      return { key, value: await setSetting(db, await getSiteId(db), key, body.data.value) };
+      const siteId = await getSiteId(db);
+      const value = await setSetting(db, siteId, key, body.data.value);
+      await audit(req, siteId, "settings.setting_saved", { key });
+      return { key, value };
     } catch (err) {
       if (err instanceof InvalidSettingError) {
         return reply.code(400).send({ error: "invalid_setting", issues: err.issues });

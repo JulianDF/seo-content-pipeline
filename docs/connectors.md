@@ -76,6 +76,8 @@ Direction: in. The app reads search performance of your site and never writes to
 8. Save. The app tests the connection first. If the property is not visible to the service account, the error lists the properties it can see.
 9. Run a sync, or wait for the daily `performance.sync`. The first sync pulls up to 16 months of history in 30-day batches.
 
+If you save another property later, the next sync deletes the stored search data and loads up to 16 months from the new one, because two properties report different numbers. The form says so before you save.
+
 The app keeps only the fields it uses from the key file. The OAuth scope requested is `https://www.googleapis.com/auth/webmasters.readonly`.
 
 ### Calls the code makes
@@ -102,7 +104,7 @@ Direction: out. The app sends prompts to the provider you choose and receives te
 
 Setup: add a key in Settings, Models (or set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY`). The app tests a key when you save it. Then check the model chosen for each role. See the README for roles and defaults.
 
-Verification: the Anthropic adapter was exercised against the real API. The OpenAI and Google adapters were written against documentation and never called live. The calls are made through the official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`) with a 10-minute timeout and up to 2 SDK retries for rate limit and server errors.
+Verification: the Anthropic adapter was exercised against the real API. The OpenAI and Google adapters were written against documentation and never called live. The calls are made through the official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`) with their own retries switched off. The model layer resends a request at most twice after a rate limit, a server error or a dropped connection, and records each attempt that may be billed (`llm/providers/resend.ts`).
 
 ## SMTP email
 

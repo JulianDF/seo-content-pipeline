@@ -47,6 +47,8 @@ The test database is its own Compose project on 127.0.0.1:54330, with its own vo
 - Validate all request input with zod.
 - Every table except `users` and `sessions` has `site_id`.
 - Never log or return secrets (API keys, passwords, session tokens, `APP_SECRET`).
+- Hash and check passwords only through `auth/password.ts` (its queue bounds the CPU use). A login limit that refuses is keyed to the client, never to a username alone.
+- Only the app process migrates the database. The worker waits for it (`waitForDatabase` in `db/migrate.ts`).
 - No silent fallbacks. Fail with a clear error.
 - No model names or provider names hard-coded outside the provider layer.
 - Tests must not call real external APIs.
@@ -86,7 +88,7 @@ export default mod;
 
 - Types: `AppModule`, `AppContext`, `RouteContext`, `ScheduleDefinition` from `server/src/modules/types.ts`. Context is built by `modules/context.ts`.
 - Routes: validate every body, query and param with zod. Use `ctx.guards.requireUser` or `requireAdmin`. Error bodies look like `{ error: "code" }`. State-changing requests on any path must send JSON or multipart (CSRF hook). Never decide access from the raw `req.url`: the router decodes the path first.
-- Jobs: handlers are registered only in the worker. Use `ctx.llm({ siteId, jobId })` inside a handler so model calls are linked to the job. Use `ctx.enqueue({ siteId, type, payload, subjectType, subjectId, dedupe })` to start jobs. Give a job a subject and `dedupe` unless parallel runs are intended: retry uses the subject to refuse a second run. A job type that editors can start goes in `EDITOR_JOB_TYPES` (`shared/src/auth.ts`); only an admin can cancel or retry the others.
+- Jobs: handlers are registered only in the worker. Use `ctx.llm({ siteId, jobId })` inside a handler so model calls are linked to the job. Use `ctx.enqueue({ siteId, type, payload, subjectType, subjectId, dedupe })` to start jobs. Give a job a subject and `dedupe` unless parallel runs are intended: retry uses the subject to refuse a second run. A job type that editors can start goes in `EDITOR_JOB_TYPES` (`shared/src/auth.ts`); only an admin can cancel or retry the others. A job type that calls a model goes in `PAID_JOB_TYPES`, and its start route in the list next to it (`llm/limit-guard.ts`). A record and the job it waits for are stored in one transaction (`enqueue(tx, ...)` from `jobs/queue.ts`). A step's result is reused after a retry, so check an answer inside the step and never store positions in data that can change.
 - Schedules: created for the site at worker start (and at server start). A user's edited interval and enabled flag are never overwritten. A new schedule first runs one interval after creation. The scheduler checks every 30 seconds and enqueues with `dedupe` on the schedule id. Users manage them at `GET /api/schedules`, `PATCH /api/schedules/:key` (minimum interval 3600), `POST /api/schedules/:key/run`.
 - Other modules' code: import from `../<other>/<file>.js` only for exported helpers (for example `getSiteProfile` from `../site/profile.js`).
 - The tables for the current modules are in `schema.ts`. If you need a schema change, add it with `npm run db:generate`, commit the new SQL file and say so in your report.
@@ -108,6 +110,7 @@ Use these; do not write your own.
 - `lib/media.ts`: `storeMedia(mediaDir, bytes)` (content-addressed `<sha256>.<ext>`, type detected from bytes), `resolveMediaPath` (refuses paths outside `MEDIA_DIR`), `mediaUrl(fileName)`. `GET /media/:file` serves stored files to signed-in users with `nosniff` and `Content-Security-Policy: default-src 'none'`. Store the file name in `images.storage_path`.
 - `lib/connections.ts`: `getConnection` (decrypted secret, server side only), `describeConnection` (safe for APIs), `setConnection` (`secret: undefined` keeps, `null` removes), `setConnectionStatus`, `deleteConnection`. Secrets are encrypted with `crypto/secretbox.ts`.
 - `lib/upload.ts`: `@fastify/multipart` is registered once in `app.ts` (10 MB per file, 20 files). Use `readUpload(req, { maxBytes? })`; it returns the first file as a Buffer plus the text fields that came before it. Send form fields before the file. Errors are `UploadError` (400 or 413).
+- `lib/isolated.ts`: `runIsolated(import.meta.url, "exportName", args, { timeoutMs?, memoryMb? })` runs an exported function in its own process with a deadline and a memory limit. It is **required for parsing uploaded files with a library** (reports, .docx, SVG), because a hostile file can hold or crash the process that reads it. `IsolatedLimitError` means over a limit: answer with a readable 4xx error. Call `checkZipSize` (`lib/zip.ts`) inside it before opening an archive.
 - `lib/roles.ts`: `roleUsable(ctx, siteId, role)` tells whether a model role can run, without a provider call.
 
 ## Site module
@@ -171,7 +174,7 @@ await t.syncSchedules(); // create schedules like the worker does
 
 ## Performance and learning
 
-`modules/performance` syncs Google Search Console data (`connectors/search-console/`) into `search_metrics` and `search_queries`, finds declining posts and proposes refresh ideas. Every threshold is named in `modules/performance/constants.ts`. `modules/learning` turns editors' edits, rejected ideas and search results into proposals. Learning code never edits rules, notes or prompts directly: it creates a `playbook_proposals` row through `modules/playbook/store.ts` (or a style proposal through `modules/voice/style-guide.ts`), and an admin decides each change. The Search Console connector was only tested against its local mock.
+`modules/performance` syncs Google Search Console data (`connectors/search-console/`) into `search_metrics` and `search_queries`, finds declining posts and proposes refresh ideas. Every threshold is named in `modules/performance/constants.ts`. When the data does not support a conclusion, the app says "Not enough data" and names no winner: use `changeConfidence` for a change in clicks and `ArticleOutcome.comparable` for article groups. Write search rows only through `writeForProperty` (`stored-data.ts`), so two properties never mix. `modules/learning` turns editors' edits, rejected ideas and search results into proposals. Learning code never edits rules, notes or prompts directly: it creates a `playbook_proposals` row through `modules/playbook/store.ts` (or a style proposal through `modules/voice/style-guide.ts`), and an admin decides each change. The Search Console connector was only tested against its local mock.
 
 ## Writer and editor
 
@@ -207,7 +210,7 @@ scripts/restore.sh <file.tar> --yes   # replaces the database and the media volu
 ```
 
 - Backup needs the `db` container running. The app can keep running. The file holds `db.dump` (pg_dump custom format), `media.tar` and `manifest.json` (app version, migration count and hash, sizes, SHA-256 of each part).
-- Restore checks the checksums and refuses a backup that has more migrations than the app image. Without `--yes` it only prints what it would overwrite. With `--yes` it stops `app` and `worker`, drops and recreates the database, restores it, empties and refills the media volume, starts `app` and `worker` and waits until the app is healthy.
+- Restore checks the checksums and refuses a backup that has more migrations than the app image. Without `--yes` it only prints what it would overwrite. With `--yes` it stops `app` and `worker`, drops and recreates the database, restores it, empties and refills the media volume, starts `app` and `worker` and waits until the app is healthy. Login sessions in the backup are removed before the swap.
 - API keys and connection secrets inside the backup are encrypted with `APP_SECRET`. A restore needs the same `APP_SECRET` in `.env`, or those secrets cannot be read and must be entered again. The backup also holds all your content, so keep the file private. `backups/` is in `.gitignore` and `.dockerignore`.
 - Neither script prints secrets. Back up before you update the app and keep copies off the machine.
 

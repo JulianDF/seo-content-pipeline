@@ -48,7 +48,7 @@ export function Providers() {
         <SectionLoading>
           <Skeleton lines={4} />
         </SectionLoading>
-      ) : providers.isError ? (
+      ) : providers.isError && !providers.data ? (
         <Banner
           tone="danger"
           title={t("settings.models.loadFailed")}

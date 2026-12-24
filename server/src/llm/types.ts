@@ -1,5 +1,6 @@
 import type { Effort, ModelRole, Provider } from "@scp/shared";
 import type { z } from "zod";
+import type { LlmError } from "./errors.js";
 
 export type { ModelRole, Provider };
 
@@ -31,6 +32,8 @@ export type Usage = {
   thinkingTokens?: number | null;
   /** Hosted web searches the call ran (billed per search), when the call offered search. */
   searches?: number | null;
+  /** The largest input of one request, when the call took several (long prompts can cost more). */
+  largestInputTokens?: number;
 };
 
 export type StopReason = "end" | "length" | "refusal" | "content_filter" | "other";
@@ -132,6 +135,8 @@ export type CallContext = {
   /** Thinking effort of the role. Absent for roles that do not think. */
   effort?: Effort;
   signal?: AbortSignal;
+  /** Called before a request is sent again whose first sending may have been billed. */
+  onLostAttempt?: (error: LlmError) => Promise<void>;
 };
 
 export type AdapterTextRequest = {

@@ -548,9 +548,13 @@ export async function markArticleFailed(
     .where(and(eq(articles.id, articleId), eq(articles.siteId, siteId)));
 }
 
+/** How long an article may wait for its write job to appear. */
+const NO_JOB_GRACE_MS = 10 * 60 * 1000;
+
 /**
- * An article left in "queued" or "working" whose last write job ended without the handler
- * recording it (a crashed worker swept by the queue, a cancel before start) is shown as failed.
+ * An article left in "queued" or "working" is shown as failed, so that it can be tried again,
+ * when its last write job ended without the handler recording it (a crashed worker swept by the
+ * queue, a cancel before start) or when it has no write job at all.
  */
 export async function reconcileStuck(
   db: Db,
@@ -568,6 +572,12 @@ export async function reconcileStuck(
   const fixed = new Map<string, ArticleRow>();
   for (const r of stuck) {
     const j = writes.get(r.id);
+    // The article and its job are stored together, so a missing job means neither will come.
+    if (!j && Date.now() - r.updatedAt.getTime() > NO_JOB_GRACE_MS) {
+      await markArticleFailed(db, siteId, r.id, "Writing did not start. Try again.", false);
+      const again = await getArticle(db, siteId, r.id);
+      if (again) fixed.set(r.id, again);
+    }
     if (!j || (j.status !== "failed" && j.status !== "cancelled")) continue;
     const reason =
       j.status === "cancelled"

@@ -109,6 +109,40 @@ export async function enqueue(db: Db, input: EnqueueInput): Promise<JobRow> {
   });
 }
 
+/** Active jobs of a type. Holds a lock, so two callers cannot both start the last allowed one. */
+async function activeOfType(
+  tx: JobTx,
+  siteId: string,
+  type: string,
+  exceptId?: string,
+): Promise<number> {
+  await lockSubject(tx, { siteId, type, subjectType: "", subjectId: "" });
+  const [active] = await tx
+    .select({ n: count() })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.siteId, siteId),
+        eq(jobs.type, type),
+        inArray(jobs.status, ["queued", "running"]),
+        exceptId ? ne(jobs.id, exceptId) : undefined,
+      ),
+    );
+  return active?.n ?? 0;
+}
+
+/** Enqueues unless `maxActive` jobs of the type are queued or running. Then it returns null. */
+export async function enqueueLimited(
+  db: Db,
+  input: EnqueueInput,
+  maxActive: number,
+): Promise<JobRow | null> {
+  return db.transaction(async (tx) => {
+    if ((await activeOfType(tx, input.siteId, input.type)) >= maxActive) return null;
+    return enqueue(tx as unknown as Db, input);
+  });
+}
+
 export async function getJob(db: Db, jobId: string): Promise<JobRow | null> {
   const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
   return row ?? null;
@@ -363,19 +397,9 @@ export async function retry(
       if (other) return { ok: false, reason: "already_running" };
     }
     if (opts.maxActive !== undefined) {
-      await lockSubject(tx, { siteId, type, subjectType: "", subjectId: "" });
-      const [active] = await tx
-        .select({ n: count() })
-        .from(jobs)
-        .where(
-          and(
-            eq(jobs.siteId, siteId),
-            eq(jobs.type, type),
-            inArray(jobs.status, ["queued", "running"]),
-            ne(jobs.id, jobId),
-          ),
-        );
-      if ((active?.n ?? 0) >= opts.maxActive) return { ok: false, reason: "too_many_active" };
+      if ((await activeOfType(tx, siteId, type, jobId)) >= opts.maxActive) {
+        return { ok: false, reason: "too_many_active" };
+      }
     }
     const [row] = await tx
       .update(jobs)

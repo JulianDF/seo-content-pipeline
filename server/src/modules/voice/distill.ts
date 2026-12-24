@@ -50,7 +50,7 @@ function languageName(tag: string): string {
   }
 }
 
-function systemPrompt(language: string): string {
+export function systemPrompt(language: string): string {
   return `You describe the writing voice of a website so that an AI writer can match it in new articles and an editor can check that it does. You receive some of the site's published articles and, if there is one, its brand brief.
 
 Describe how the site actually writes, based on the articles. Use the brief for intent (audience, positioning, tone it wants), and say in "notes" where the articles and the brief disagree.

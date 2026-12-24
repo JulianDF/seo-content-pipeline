@@ -14,7 +14,12 @@ const envSchema = z.object({
     }),
   ADMIN_USERNAME: z.preprocess(emptyToUndefined, z.string().min(1).default("admin")),
   APP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).default(3000)),
-  APP_BASE_URL: z.preprocess(emptyToUndefined, z.url().default("http://localhost:3000")),
+  APP_BASE_URL: z.preprocess(
+    emptyToUndefined,
+    z
+      .url({ protocol: /^https?$/, error: "must be a full http or https address" })
+      .default("http://localhost:3000"),
+  ),
   MEDIA_DIR: z.preprocess(emptyToUndefined, z.string().default("/data/media")),
   NODE_ENV: z.preprocess(
     emptyToUndefined,
@@ -59,10 +64,10 @@ export class ConfigError extends Error {
   }
 }
 
-/** Empty: do not trust. Integer: number of proxy hops. Otherwise a comma-separated IP/CIDR list. */
+/** Empty or "none": do not trust. Integer: number of proxy hops. Otherwise a comma-separated IP/CIDR list. */
 function parseTrustProxy(raw: string | undefined): boolean | number | string[] {
   const v = raw?.trim();
-  if (!v) return false;
+  if (!v || v.toLowerCase() === "none") return false;
   if (/^\d+$/.test(v)) {
     const hops = Number(v);
     return hops === 0 ? false : hops;
@@ -70,7 +75,9 @@ function parseTrustProxy(raw: string | undefined): boolean | number | string[] {
   const list = v.split(",").map((x) => x.trim());
   const cidr = /^(?:[0-9a-fA-F:.]+)(?:\/\d{1,3})?$/;
   if (list.some((x) => x === "" || !cidr.test(x))) {
-    throw new ConfigError(["TRUST_PROXY: must be empty, a hop count, or a list of IPs/CIDRs"]);
+    throw new ConfigError([
+      "TRUST_PROXY: must be empty, none, a hop count, or a list of IPs/CIDRs",
+    ]);
   }
   return list;
 }
@@ -83,13 +90,23 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
     throw new ConfigError(problems);
   }
   const e = result.data;
+  // Other code looks at the "https:" prefix, so "HTTPS://" must not slip past it.
+  const baseUrl = e.APP_BASE_URL.replace(/^https?:/i, (scheme) => scheme.toLowerCase());
+  if (baseUrl.startsWith("https:") && !e.TRUST_PROXY?.trim()) {
+    throw new ConfigError([
+      "TRUST_PROXY: is required when APP_BASE_URL is https. The app does not serve https itself, " +
+        "so a reverse proxy is in front of it, and without this setting every visitor shares one " +
+        "sign-in limit. Set it to the number of proxies in front of the app (usually 1) or to " +
+        "their IPs/CIDRs. Set it to none if no proxy passes on the visitor's address.",
+    ]);
+  }
   return {
     databaseUrl: e.DATABASE_URL,
     appSecret: e.APP_SECRET,
     adminUsername: e.ADMIN_USERNAME,
     adminPassword: e.ADMIN_PASSWORD,
     port: e.APP_PORT,
-    baseUrl: e.APP_BASE_URL,
+    baseUrl,
     mediaDir: e.MEDIA_DIR,
     nodeEnv: e.NODE_ENV,
     logLevel: e.LOG_LEVEL,

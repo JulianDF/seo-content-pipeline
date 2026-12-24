@@ -10,6 +10,7 @@ import { z } from "zod";
 import { htmlToText } from "../../lib/html.js";
 import type { Llm } from "../../llm/types.js";
 import { applyEdits, assessRules, keyOf, oneOf } from "./edits.js";
+import { withMoreRoom } from "./model-errors.js";
 import {
   type Guidance,
   MAX_SEO_REQUESTS,
@@ -78,17 +79,19 @@ type Caller = { llm: Llm; site: SiteBrief; guidance: Guidance; signal?: AbortSig
 
 /** The specialist's one call on a draft. */
 export function askSpecialist(c: Caller, input: SpecialistPromptInput) {
-  return c.llm.generateObject({
-    role: "editor",
-    system: specialistSystemPrompt(c.site, c.guidance),
-    cacheableSystem: true,
-    messages: [{ role: "user", content: specialistUserPrompt(input) }],
-    schema: specialistOutputSchema,
-    schemaName: "seo_requests",
-    maxOutputTokens: SPECIALIST_MAX_OUTPUT_TOKENS,
-    ...(c.signal ? { signal: c.signal } : {}),
-    ...(input.searches > 0 ? { webSearch: { maxSearches: input.searches } } : {}),
-  });
+  return withMoreRoom(SPECIALIST_MAX_OUTPUT_TOKENS, (maxOutputTokens) =>
+    c.llm.generateObject({
+      role: "editor",
+      system: specialistSystemPrompt(c.site, c.guidance),
+      cacheableSystem: true,
+      messages: [{ role: "user", content: specialistUserPrompt(input) }],
+      schema: specialistOutputSchema,
+      schemaName: "seo_requests",
+      maxOutputTokens,
+      ...(c.signal ? { signal: c.signal } : {}),
+      ...(input.searches > 0 ? { webSearch: { maxSearches: input.searches } } : {}),
+    }),
+  );
 }
 
 /** The writer's one answer to the requests. `draftTokens`: the output cap of a whole draft. */
@@ -97,16 +100,18 @@ export function askRevision(
   input: Parameters<typeof revisionUserPrompt>[0],
   draftTokens: number,
 ) {
-  return c.llm.generateObject({
-    role: "writing",
-    system: writerSystemPrompt(c.site, c.guidance),
-    cacheableSystem: true,
-    messages: [{ role: "user", content: revisionUserPrompt(input) }],
-    schema: revisionOutputSchema,
-    schemaName: "article_revision",
-    maxOutputTokens: Math.max(REVISION_MIN_OUTPUT_TOKENS, draftTokens),
-    ...(c.signal ? { signal: c.signal } : {}),
-  });
+  return withMoreRoom(Math.max(REVISION_MIN_OUTPUT_TOKENS, draftTokens), (maxOutputTokens) =>
+    c.llm.generateObject({
+      role: "writing",
+      system: writerSystemPrompt(c.site, c.guidance),
+      cacheableSystem: true,
+      messages: [{ role: "user", content: revisionUserPrompt(input) }],
+      schema: revisionOutputSchema,
+      schemaName: "article_revision",
+      maxOutputTokens,
+      ...(c.signal ? { signal: c.signal } : {}),
+    }),
+  );
 }
 
 /**

@@ -14,6 +14,7 @@ import { getActiveRules, renderRulesWithTier } from "../playbook/store.js";
 import { getSiteProfile, textDirection } from "../site/profile.js";
 import type { AppContext } from "../types.js";
 import { getStyleGuideText, getVoiceRequirementsText } from "../voice/style-guide.js";
+import { permanentIfFatal, withMoreRoom } from "./model-errors.js";
 import {
   rewritePlanSystemPrompt,
   rewritePlanUserPrompt,
@@ -24,6 +25,8 @@ import { EDITABLE, getArticle, getVersion, REWRITE_JOB, wordCountOf } from "./se
 import { briefOf, cleanModelHtml, draftTokenCap, isFinalFailure } from "./writer.js";
 
 export { REWRITE_JOB };
+
+const PLAN_MAX_OUTPUT_TOKENS = 2000;
 
 export const rewritePayloadSchema = z.object({
   articleId: z.uuid(),
@@ -108,23 +111,25 @@ export async function runRewrite(
   try {
     if (payload.targets.length === 0 && general) {
       const planned = await job.step("Plan rewrite", async () => {
-        const res = await llm.generateObject({
-          role: "review",
-          system: rewritePlanSystemPrompt(),
-          messages: [
-            {
-              role: "user",
-              content: rewritePlanUserPrompt({
-                instruction: general,
-                sections: sections.map((s) => ({ key: s.key, html: s.html })),
-              }),
-            },
-          ],
-          schema: rewritePlanSchema,
-          schemaName: "rewrite_plan",
-          maxOutputTokens: 2000,
-          signal: job.signal,
-        });
+        const res = await withMoreRoom(PLAN_MAX_OUTPUT_TOKENS, (maxOutputTokens) =>
+          llm.generateObject({
+            role: "review",
+            system: rewritePlanSystemPrompt(),
+            messages: [
+              {
+                role: "user",
+                content: rewritePlanUserPrompt({
+                  instruction: general,
+                  sections: sections.map((s) => ({ key: s.key, html: s.html })),
+                }),
+              },
+            ],
+            schema: rewritePlanSchema,
+            schemaName: "rewrite_plan",
+            maxOutputTokens,
+            signal: job.signal,
+          }),
+        );
         return res.object.changes.filter((c) => byKey.has(c.section_key));
       });
       for (const c of planned) addTarget(c.section_key, c.instruction, null, null);
@@ -256,7 +261,8 @@ export async function runRewrite(
       if (out.suggestion_id) created += 1;
     }
     return { suggestions: created };
-  } catch (err) {
+  } catch (error) {
+    const err = permanentIfFatal(error);
     if (isFinalFailure(job as JobContext<unknown>, err)) {
       await recordEvent(ctx.db, {
         siteId,

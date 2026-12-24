@@ -1,7 +1,12 @@
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   db:
     image: postgres:17
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: scp
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -19,6 +24,12 @@ services:
     build: .
     image: seo-content-pipeline:local
     restart: unless-stopped
+    logging: *logging
+    # The process needs no privileges and writes only to the media volume.
+    security_opt: &no-privileges ["no-new-privileges:true"]
+    cap_drop: &no-capabilities ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
     depends_on:
       db:
         condition: service_healthy
@@ -60,6 +71,12 @@ services:
     image: seo-content-pipeline:local
     pull_policy: never
     restart: unless-stopped
+    logging: *logging
+    security_opt: *no-privileges
+    cap_drop: *no-capabilities
+    read_only: true
+    tmpfs: ["/tmp"]
+    # It waits by itself until the app has migrated the database (server/src/worker.ts).
     depends_on:
       db:
         condition: service_healthy

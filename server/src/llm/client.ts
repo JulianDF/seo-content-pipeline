@@ -8,7 +8,12 @@ import { currentStep } from "../jobs/step-context.js";
 import { describeUnknownError } from "../log-safe.js";
 import type { Pricing } from "../settings/schemas.js";
 import { getSetting } from "../settings/store.js";
-import { DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MAX_SEARCHES } from "./defaults.js";
+import {
+  CACHE_WRITE_FACTOR,
+  DEFAULT_MAX_OUTPUT_TOKENS,
+  DEFAULT_MAX_SEARCHES,
+  LONG_PROMPT_PRICES,
+} from "./defaults.js";
 import {
   InvalidOutputError,
   LlmAbortedError,
@@ -43,6 +48,8 @@ export type CreateLlmOptions = {
 };
 
 const MAX_ERROR_TEXT = 300;
+/** Ends the error text of a failed call whose tokens and cost are an estimate. */
+export const ESTIMATED_MARK = " (estimated usage)";
 
 /** Provider-neutral LLM client. Resolves each role, calls the adapter, logs every provider call. */
 export function createLlm(opts: CreateLlmOptions): Llm {
@@ -71,13 +78,31 @@ export function createLlm(opts: CreateLlmOptions): Llm {
       ...(r.effort ? { effort: r.effort } : {}),
       ...(signal ? { signal } : {}),
     };
-    const started = performance.now();
+    let started = performance.now();
+    const recordFailure = (err: unknown) => {
+      const known = err instanceof LlmError ? err : null;
+      const text = known ? `${known.code}: ${known.message}` : "unexpected_error";
+      return recordSafely(
+        role,
+        r,
+        Math.round(performance.now() - started),
+        known?.usage ?? null,
+        known?.usageEstimated
+          ? `${text.slice(0, MAX_ERROR_TEXT - ESTIMATED_MARK.length)}${ESTIMATED_MARK}`
+          : text,
+      );
+    };
+    // The adapter sends the request again after this, so the lost one gets its own row.
+    ctx.onLostAttempt = async (err) => {
+      await recordFailure(err);
+      await assertUnderUsageLimit(db, siteId);
+      started = performance.now();
+    };
     let result: T;
     try {
       result = await fn(ctx);
     } catch (err) {
-      const text = err instanceof LlmError ? `${err.code}: ${err.message}` : "unexpected_error";
-      await recordSafely(role, r, Math.round(performance.now() - started), null, text);
+      await recordFailure(err);
       throw err;
     }
     // A failure to record accounting must never discard a successful (and paid for) result.
@@ -129,7 +154,8 @@ export function createLlm(opts: CreateLlmOptions): Llm {
       error: error ? error.slice(0, MAX_ERROR_TEXT) : null,
     });
     await inserted;
-    if (cost !== null) invalidateSpendCache(siteId);
+    // The token limit counts calls without a price too.
+    if (usage) invalidateSpendCache(siteId);
   }
 
   const textUsage = (x: AdapterTextResult) => x.usage;
@@ -348,13 +374,20 @@ export function costOf(pricing: Pricing, model: string, usage: Usage): number | 
   const price = pricing[model];
   if (!price || usage.inputTokens === null || usage.outputTokens === null) return null;
   const cached = usage.cachedInputTokens ?? 0;
-  const uncached = Math.max(0, usage.inputTokens - cached);
+  const written = usage.cacheWriteTokens ?? 0;
+  const uncached = Math.max(0, usage.inputTokens - cached - written);
+  const largest = usage.largestInputTokens ?? usage.inputTokens;
+  const factor =
+    LONG_PROMPT_PRICES.find((p) => model.startsWith(p.model) && largest > p.aboveInputTokens)
+      ?.factor ?? 1;
   const cachedRate = price.cached_input_per_mtok ?? price.input_per_mtok;
   const searches = ((usage.searches ?? 0) * (price.search_per_1k ?? 0)) / 1000;
   return (
-    (uncached * price.input_per_mtok +
-      cached * cachedRate +
-      usage.outputTokens * price.output_per_mtok) /
+    (factor *
+      (uncached * price.input_per_mtok +
+        written * price.input_per_mtok * CACHE_WRITE_FACTOR +
+        cached * cachedRate +
+        usage.outputTokens * price.output_per_mtok)) /
       1_000_000 +
     searches
   );

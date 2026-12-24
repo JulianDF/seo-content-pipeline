@@ -7,6 +7,7 @@ import {
   jobs,
   searchMetrics,
   searchQueries,
+  settings,
   wpPosts,
 } from "../src/db/schema.js";
 import type { JobContext } from "../src/jobs/runner.js";
@@ -40,7 +41,15 @@ afterAll(async () => {
   await mock.stop();
 });
 beforeEach(async () => {
-  for (const table of [searchMetrics, searchQueries, wpPosts, jobs, events, connections]) {
+  for (const table of [
+    searchMetrics,
+    searchQueries,
+    wpPosts,
+    jobs,
+    events,
+    connections,
+    settings,
+  ]) {
     await t.db.delete(table).where(eq(table.siteId, t.siteId));
   }
   mock.sites.clear();
@@ -435,6 +444,7 @@ describe("connection routes", () => {
     );
     expect((await t.request("admin", "GET", "/api/performance/connection")).json()).toEqual({
       connection: null,
+      data_property: null,
     });
   });
 
@@ -452,6 +462,7 @@ describe("connection routes", () => {
     });
     expect((await t.request("admin", "GET", "/api/performance/connection")).json()).toEqual({
       connection: null,
+      data_property: null,
     });
   });
 

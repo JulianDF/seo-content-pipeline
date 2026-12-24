@@ -155,7 +155,8 @@ describe("createLlm", () => {
     if (req?.op === "text") expect(req.req.cacheableSystem).toBe(true);
 
     const [row] = await rows();
-    // 600k uncached * 2 + 400k cached * 0.5 + 100k output * 10 = 1.2 + 0.2 + 1.0
+    // 550k uncached * 2 + 50k written to the cache * 2.5 + 400k cached * 0.5 + 100k output * 10
+    // = 1.1 + 0.125 + 0.2 + 1.0
     expect(row).toMatchObject({
       role: "writing",
       provider: "anthropic",
@@ -164,7 +165,7 @@ describe("createLlm", () => {
       outputTokens: 100_000,
       cachedInputTokens: 400_000,
       cacheWriteTokens: 50_000,
-      costUsd: "2.400000",
+      costUsd: "2.425000",
       status: "ok",
       error: null,
     });

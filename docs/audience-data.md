@@ -15,7 +15,8 @@ Limits:
 
 - 10 MB per uploaded file.
 - 50,000 data rows per source. A larger file is refused with a message to split it or keep the top rows.
-- For `.xlsx`: at most 60,000 rows and 200 columns, and the archive is checked for zip bombs before it is opened.
+- At most 60,000 rows, 200 columns and 3 million cells are read. A larger file is refused.
+- A file that needs too much time (20 seconds) or memory to read is refused. `.xlsx` archives are checked for zip bombs before they are opened.
 - Up to 30 extra columns and 500 characters per extra cell are kept as additional context for each row.
 
 Other formats (for example PDF) are refused.
@@ -44,7 +45,7 @@ How the proposed mapping is chosen, in this order:
 4. A model, if the `fast` role is usable. A mapping the model proposes is checked against the real column names. If it fails, the preview says so.
 5. No proposal. You build the mapping by hand.
 
-On import, the app trims text, drops empty terms, removes duplicate terms ignoring case (the highest weight wins and the largest volume is kept), and turns keywords that look like questions into questions. Numbers like `1,200`, `1.200,5`, `12%` and `3k` are understood.
+On import, the app trims text, drops empty terms, removes duplicate terms ignoring case (the highest weight wins and the largest volume is kept), and turns keywords that look like questions into questions. Numbers like `1,200`, `1.200,5`, `12%` and `3k` are understood. `12.500` can mean 12500 or 12.5: the other numbers in the column decide, and if they do not show it, a volume is read as 12500 and a weight as 12.5.
 
 ## Sources
 

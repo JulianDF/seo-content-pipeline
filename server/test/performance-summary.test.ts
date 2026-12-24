@@ -48,8 +48,8 @@ describe("GET /api/performance/summary confidence", () => {
   });
 
   it("is high with plenty of impressions and medium with some", async () => {
-    await seedTrend(5, 560, 560, 100);
-    await seedTrend(6, 560, 560, 100);
+    await seedTrend(5, 1120, 560, 100);
+    await seedTrend(6, 1120, 560, 100);
     let res = await t.request("editor", "GET", "/api/performance/summary");
     expect(res.json().confidence).toBe("high");
     await t.db.delete(searchMetrics).where(eq(searchMetrics.siteId, t.siteId));

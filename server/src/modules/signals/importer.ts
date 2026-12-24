@@ -32,8 +32,10 @@ const MAX_EXTRA_COLUMNS = 30;
 const MAX_EXTRA_CHARS = 500;
 const MAX_VOLUME = 2_000_000_000;
 
-/** Parses "1,234", "1.234,5", "0,45", "45%", "1.2K" or "3M". Returns null when it is not a number. */
-export function parseNumber(raw: string): number | null {
+type DecimalMark = "," | ".";
+
+/** A cell without spaces, percent sign and K or M. Null when it is not a number. */
+function numberParts(raw: string): { digits: string; mult: number } | null {
   let s = raw.replaceAll("\u00a0", " ").trim().replace(/%$/, "").trim();
   if (s === "") return null;
   let mult = 1;
@@ -43,7 +45,53 @@ export function parseNumber(raw: string): number | null {
     s = s.slice(0, -1).trim();
   }
   s = s.replaceAll(/\s/g, "");
-  if (!/^[+-]?[\d.,]+$/.test(s)) return null;
+  return /^[+-]?[\d.,]+$/.test(s) ? { digits: s, mult } : null;
+}
+
+/** The decimal mark that a number shows for sure, or null: "12.500" and "12,500" can be either. */
+function shownDecimalMark(s: string): DecimalMark | null {
+  const comma = s.lastIndexOf(",");
+  const dot = s.lastIndexOf(".");
+  if (comma < 0 && dot < 0) return null;
+  if (comma >= 0 && dot >= 0) return comma > dot ? "," : ".";
+  const [used, other]: DecimalMark[] = comma >= 0 ? [",", "."] : [".", ","];
+  const groups = s.replace(/^[+-]/, "").split(used as string);
+  if (groups.length > 2) return other as DecimalMark;
+  const couldGroup = /^[1-9]\d{0,2}$/.test(groups[0] ?? "") && groups[1]?.length === 3;
+  return couldGroup ? null : (used as DecimalMark);
+}
+
+/** The decimal mark that the numbers of a column agree on. Null when they show none or both. */
+export function columnDecimalMark(cells: Iterable<string>): DecimalMark | null {
+  let found: DecimalMark | null = null;
+  for (const cell of cells) {
+    const parts = numberParts(cell);
+    const mark = parts ? shownDecimalMark(parts.digits) : null;
+    if (mark === null) continue;
+    if (found !== null && found !== mark) return null;
+    found = mark;
+  }
+  return found;
+}
+
+/**
+ * Parses "1,234", "1.234,5", "0,45", "45%", "1.2K" or "3M". Returns null when it is not a number.
+ * `mark` is the decimal mark of the column, if known. `whole` is for counts such as a search
+ * volume: "12.500" is then 12500 when the column does not show that the dot is a decimal mark.
+ */
+export function parseNumber(
+  raw: string,
+  opts: { mark?: DecimalMark | null; whole?: boolean } = {},
+): number | null {
+  const parts = numberParts(raw);
+  if (!parts) return null;
+  const { mult } = parts;
+  let s = parts.digits;
+  if (opts.mark) {
+    s = s.replaceAll(opts.mark === "," ? "." : ",", "").replace(",", ".");
+    const known = Number(s);
+    return Number.isFinite(known) ? known * mult : null;
+  }
   const lastComma = s.lastIndexOf(",");
   const lastDot = s.lastIndexOf(".");
   if (lastComma >= 0 && lastDot >= 0) {
@@ -51,7 +99,10 @@ export function parseNumber(raw: string): number | null {
     s = lastComma > lastDot ? s.replaceAll(".", "").replace(",", ".") : s.replaceAll(",", "");
   } else if (lastComma >= 0) {
     s = /^[+-]?\d{1,3}(,\d{3})+$/.test(s) ? s.replaceAll(",", "") : s.replace(",", ".");
-  } else if ((s.match(/\./g) ?? []).length > 1) {
+  } else if (
+    (s.match(/\./g) ?? []).length > 1 ||
+    (opts.whole && mult === 1 && /^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(s))
+  ) {
     s = s.replaceAll(".", "");
   }
   const n = Number(s);
@@ -121,6 +172,11 @@ export function applyMapping(
     .filter((i) => !used.has(i))
     .slice(0, MAX_EXTRA_COLUMNS);
 
+  const markOf = (i: number) =>
+    i < 0 ? null : columnDecimalMark(table.rows.map((r) => r[i] ?? ""));
+  const weightMark = markOf(weightI);
+  const volumeMark = markOf(volumeI);
+
   type Draft = ImportedRow & { rawWeight: number | null };
   const drafts: Draft[] = [];
   let empty = 0;
@@ -137,9 +193,10 @@ export function applyMapping(
       if (mapped) kind = mapped;
     }
     if (kind === "keyword" && looksLikeQuestion(term, language)) kind = "question";
-    const rawWeight = weightI >= 0 ? parseNumber(row[weightI] ?? "") : null;
+    const rawWeight = weightI >= 0 ? parseNumber(row[weightI] ?? "", { mark: weightMark }) : null;
     if (weightI >= 0 && rawWeight === null) weightMissing += 1;
-    const volumeNum = volumeI >= 0 ? parseNumber(row[volumeI] ?? "") : null;
+    const volumeNum =
+      volumeI >= 0 ? parseNumber(row[volumeI] ?? "", { mark: volumeMark, whole: true }) : null;
     const url = urlI >= 0 ? (row[urlI] ?? "").trim() : "";
     const extra: Record<string, unknown> = {};
     for (const i of extraI) {
