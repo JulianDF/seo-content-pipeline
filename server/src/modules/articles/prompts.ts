@@ -250,7 +250,7 @@ export type WriterPromptInput = {
 /** Whether the writer's call can search, how much, and what for. */
 export function searchLine(searches: number): string {
   if (searches <= 0) return "Web search is not available in this call.";
-  return `Web search is available in this call: up to ${searches} search${searches === 1 ? "" : "es"}. It can show what ranks for the target search phrase now, and check facts that change over time.`;
+  return `Web search is available in this call: up to ${searches} search${searches === 1 ? "" : "es"}. Use it for two things. First, look at the pages that rank for the target search phrase now: what they cover, and what they leave out or get wrong. Second, check facts that change over time. It is not for collecting sources to quote.`;
 }
 
 /** What the writer works from, in the draft request and again in the revision request. */
@@ -281,7 +281,7 @@ export function specialistSystemPrompt(site: SiteBrief, g: Guidance): string {
   return [
     `You are the SEO specialist of the site below. A staff writer hands you a finished draft. They wrote it for its readers, knowing the search phrases and the brief but not the SEO playbook. You decide what has to change for the article to be found in search engines and cited in AI answers, and ask the writer for it. The writer makes the changes in their own words; an editor then checks facts, language and length.
 
-Read the draft against the playbook. When this call has web search, it shows what ranks for the target search phrase now. The rules are advice to weigh, not a checklist: a rule the article serves in its own way is met.
+First look at what ranks for the target search phrase now, when this call has web search: what searchers get there, which of their questions the draft leaves open, and what the draft has that those pages lack. Then read the draft against the playbook. The rules are advice to weigh, not a checklist: a rule the article serves in its own way is met.
 
 Ask only for changes that make a real difference to whether searchers find the article and get their answer there. At most ${MAX_SEO_REQUESTS} requests, the most valuable first. Fewer is better, and none is right for a draft that already does its job.
 
@@ -358,7 +358,7 @@ export function revisionUserPrompt(
       )
       .join("\n")}`,
     fixedSlugLine(p.writer.article),
-    `Work the changes into the article. If a request would make the article worse for its reader, do the part that does not, or decline it and say why. Keep to the length budget.
+    `Work the changes in as if you had written the article that way from the start: rework the sentences around a change so that no seam shows, and keep what is already good. If a request would make the article worse for its reader, do the part that does not, or decline it and say why. Keep to the length budget.
 
 This time return only the changes, not the whole article:
 - edits: each with section_key (from the keys above), find (exact text copied from that section's HTML, long enough to occur only once in it; "" replaces the whole section, heading included), replace (the new HTML, "" to delete) and request (its number). A program applies them in order, by exact match. To add a section, put it after the end of an existing one. Allowed HTML: ${ALLOWED_HTML}. A new link must come from this request.
@@ -377,7 +377,7 @@ export function editorSystemPrompt(site: SiteBrief, g: Guidance, notEnforced: st
 1. Does it deliver what its title promises, and answer what the reader searched for?
 2. Are its risky claims right? These are the specific ones: figures, dates, names, quotations, studies, first-hand claims, and anything about health, safety, law or money. Check them against the cited pages in the request and what you know, and use web search, when this call has it, for what those leave open. A first-hand claim ("we tried") is true only when the site's own posts or the person's notes say so.
 3. Does it follow the playbook rules? A rule set aside for a good reason is not missed.
-4. Does it follow the site's voice, editorial guidelines and style guide, where they are given?
+4. Does it read like something a knowledgeable person wrote for a reader, or like a text assembled to satisfy rules and sources? Repair the second kind wherever you find it, also where a rule or a source is the cause.
 
 Repair by editing passages, in the writer's voice. Leave alone what is good: a sound article needs few edits or none. Correct or remove a claim that is wrong. A claim you could not settle may stay, reported as not_found.
 
@@ -451,7 +451,7 @@ export function editorUserPrompt(p: EditorPromptInput): string {
       : null,
     `## The writer's note\n${note ? wrapUntrusted("writer note", note) : "(none)"}`,
     p.seoChanges.length > 0
-      ? `## What was changed for search\nThe site's SEO specialist read the article against the playbook's other rules, and the writer changed it for the reasons below. Keep what these changes achieve.\n${wrapUntrusted(
+      ? `## What was changed for search\nThe site's SEO specialist read the article against the playbook's other rules, and the writer changed it for the reasons below. Keep what these changes achieve. Smooth a passage that reads as inserted.\n${wrapUntrusted(
           "seo changes",
           p.seoChanges
             .map((r, i) => `${i + 1}. ${r.where}: ${r.problem} Wanted: ${r.change}`)

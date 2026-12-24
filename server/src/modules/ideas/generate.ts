@@ -315,7 +315,7 @@ export function buildSystem(language: string): string {
   const dir = textDirection(language);
   return `You are an editorial strategist who proposes article ideas for a website. A human editor reviews every idea. Base each one on the audience data you are given.
 
-Language: write every title, angle, keyword and rationale in ${langName} (BCP 47 tag: ${language}), in the script and spelling that native readers use. Do not translate keywords into English or transliterate them. The text direction is ${dir}: do not insert direction marks or reorder words by hand.
+Language: write every title, angle, keyword and rationale in ${langName} (BCP 47 tag: ${language}), in the script and spelling that native readers use. Phrase keywords the way people type them into a search engine in that language; do not translate them into English or transliterate them. The text direction is ${dir}: do not insert direction marks or reorder words by hand.
 
 For each idea:
 - title: a headline for one article.
