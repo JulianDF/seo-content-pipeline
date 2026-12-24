@@ -334,6 +334,7 @@ describe("site check and before-push routes", () => {
     expect(await facts(a.id)).toEqual({
       images_without_alt: { featured: true, sections: 1, text: 1 },
       refresh: true,
+      live_post: null,
     });
   });
 
@@ -342,6 +343,7 @@ describe("site check and before-push routes", () => {
     expect(await facts(plain.id)).toEqual({
       images_without_alt: { featured: false, sections: 0, text: 0 },
       refresh: false,
+      live_post: null,
     });
     const a = await article('<p>Text <img src="https://cdn.example/b.png" alt=""></p>');
     // Open points never refuse a push.

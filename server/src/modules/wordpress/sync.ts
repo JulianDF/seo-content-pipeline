@@ -1,12 +1,17 @@
-import { and, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { WpPost, WpTerm } from "../../connectors/wordpress/client.js";
+import type { ListPostsOptions, WpPost, WpTerm } from "../../connectors/wordpress/client.js";
 import type { Db } from "../../db/client.js";
-import { articles, documents, ideas, jobs, wpPosts } from "../../db/schema.js";
+import { articles, documents, ideas, jobs, searchMetrics, wpPosts } from "../../db/schema.js";
 import type { JobContext } from "../../jobs/runner.js";
 import { embeddingsAvailable, upsertEmbeddings } from "../../lib/embeddings.js";
 import { recordEvent } from "../../lib/events.js";
-import { countWords, htmlToText, sanitizeArticleHtml } from "../../lib/html.js";
+import {
+  countWords,
+  htmlToText,
+  resolveRelativeUrls,
+  sanitizeArticleHtml,
+} from "../../lib/html.js";
 import { roleUsable } from "../../lib/roles.js";
 import type { AppContext } from "../types.js";
 import { DISTILL_JOB, MIN_POST_WORDS, MIN_VOICE_POSTS } from "../voice/distill.js";
@@ -23,11 +28,30 @@ const FULL_SYNC_EVERY_MS = 7 * 24 * 3600 * 1000;
 const CURSOR_OVERLAP_MS = 5 * 60 * 1000;
 /** Rendered HTML above this size is not stored (the plain text always is). */
 const MAX_CONTENT_HTML_BYTES = 300 * 1024;
+/** Posts per request, also when asking for posts by id. WordPress allows at most 100. */
+const PER_PAGE = 100;
+/** What a sync stores. SEO plugins add large fields to every post that are not needed here. */
+const POST_FIELDS = [
+  "id",
+  "status",
+  "slug",
+  "link",
+  "title",
+  "content",
+  "excerpt",
+  "date_gmt",
+  "modified_gmt",
+  "categories",
+  "tags",
+];
 
 type SyncState = { cursor: string | null; lastFullAt: string | null };
 
-/** The cursor and the last full run come from the latest successful sync job. */
-async function readSyncState(db: Db, siteId: string): Promise<SyncState> {
+/**
+ * The cursor and the last full run come from the latest successful sync job of the connected
+ * address. Results from before the address was recorded count for any address.
+ */
+async function readSyncState(db: Db, siteId: string, baseUrl: string): Promise<SyncState> {
   const rows = await db
     .select({ result: jobs.result })
     .from(jobs)
@@ -37,8 +61,14 @@ async function readSyncState(db: Db, siteId: string): Promise<SyncState> {
   let cursor: string | null = null;
   let lastFullAt: string | null = null;
   for (const r of rows) {
-    const res = r.result as { cursor?: unknown; full?: unknown; finished_at?: unknown } | null;
+    const res = r.result as {
+      cursor?: unknown;
+      full?: unknown;
+      finished_at?: unknown;
+      base_url?: unknown;
+    } | null;
     if (!res || typeof res.cursor !== "string") continue;
+    if (res.base_url !== undefined && res.base_url !== baseUrl) continue;
     cursor ??= res.cursor;
     if (res.full === true && typeof res.finished_at === "string") {
       lastFullAt = res.finished_at;
@@ -70,7 +100,7 @@ export async function runSync(
   const client = await getWordPressClient(ctx, siteId);
   if (!client) return { skipped: "not_connected" };
 
-  const state = await readSyncState(db, siteId);
+  const state = await readSyncState(db, siteId, client.baseUrl);
   const [anyRow] = await db
     .select({ id: wpPosts.id })
     .from(wpPosts)
@@ -84,10 +114,8 @@ export async function runSync(
     Date.now() - lastFull > FULL_SYNC_EVERY_MS;
   const startedAt = new Date();
 
-  const [categories, tags] = await job.step("taxonomies", async () => {
-    const [c, t] = await Promise.all([client.listCategories(), client.listTags()]);
-    return [c, t] as const;
-  });
+  // Not a job step: the terms of a large site do not fit in a step result.
+  const [categories, tags] = await Promise.all([client.listCategories(), client.listTags()]);
   const catMap = new Map(categories.map((c) => [c.id, c]));
   const tagMap = new Map(tags.map((t) => [t.id, t]));
 
@@ -102,34 +130,39 @@ export async function runSync(
   let skippedNoUrl = 0;
   let maxModified = state.cursor ? Date.parse(state.cursor) : 0;
 
-  for await (const batch of client.iteratePosts({
-    status: "publish",
-    perPage: 100,
-    orderby: "modified",
-    order: "asc",
-    context: "view",
-    ...(modifiedAfter ? { modifiedAfter } : {}),
-  })) {
-    job.signal.throwIfAborted();
-    for (const p of batch) {
-      seen.add(p.id);
-      if (!p.link) {
-        // Posts without a usable address cannot be linked to, so they are not stored.
-        skippedNoUrl += 1;
-        continue;
+  /** Stores the posts of one listing. Ordered by id, so an edit during the run moves nothing. */
+  const pull = async (query: Pick<ListPostsOptions, "modifiedAfter" | "include">) => {
+    for await (const batch of client.iteratePosts({
+      status: "publish",
+      perPage: PER_PAGE,
+      orderby: "id",
+      order: "asc",
+      context: "view",
+      fields: POST_FIELDS,
+      onTooLarge: (p) => {
+        seen.add(p.id);
+        warnings.push(`Post ${p.id} (${p.link ?? p.slug}) was skipped because it is too large.`);
+      },
+      ...query,
+    })) {
+      job.signal.throwIfAborted();
+      for (const p of batch) {
+        // A post published during the run can move the pages, so one is listed twice.
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        if (!p.link) {
+          // Posts without a usable address cannot be linked to, so they are not stored.
+          skippedNoUrl += 1;
+          continue;
+        }
+        const row = await upsertPost(db, siteId, { ...p, link: p.link }, catMap, tagMap);
+        touched.push({ id: row.id, title: row.title, text: row.contentText });
+        const m = parseGmt(p.modifiedGmt)?.getTime() ?? 0;
+        if (m > maxModified) maxModified = m;
       }
-      const row = await upsertPost(db, siteId, { ...p, link: p.link }, catMap, tagMap);
-      touched.push({ id: row.id, title: row.title, text: row.contentText });
-      const m = parseGmt(p.modifiedGmt)?.getTime() ?? 0;
-      if (m > maxModified) maxModified = m;
     }
-  }
-
-  if (skippedNoUrl > 0) {
-    warnings.push(
-      `${skippedNoUrl} post${skippedNoUrl === 1 ? " was" : "s were"} skipped because WordPress sent no http or https address for ${skippedNoUrl === 1 ? "it" : "them"}.`,
-    );
-  }
+  };
+  await pull(modifiedAfter ? { modifiedAfter } : {});
 
   let removed = 0;
   if (full) {
@@ -152,7 +185,27 @@ export async function runSync(
         }
       }
     }
-    if (!skipRemoval) removed = await removeMissing(db, siteId, seen);
+    if (!skipRemoval) {
+      const stored = await db
+        .select({ id: wpPosts.id, wpId: wpPosts.wpId, status: wpPosts.status })
+        .from(wpPosts)
+        .where(eq(wpPosts.siteId, siteId));
+      const unseen = stored.filter((r) => !seen.has(r.wpId));
+      // The listing can miss posts that still exist, so WordPress is asked for exactly these.
+      for (let i = 0; i < unseen.length; i += PER_PAGE) {
+        await pull({ include: unseen.slice(i, i + PER_PAGE).map((r) => r.wpId) });
+      }
+      removed = await removeMissing(
+        db,
+        unseen.filter((r) => !seen.has(r.wpId)),
+      );
+    }
+  }
+
+  if (skippedNoUrl > 0) {
+    warnings.push(
+      `${skippedNoUrl} post${skippedNoUrl === 1 ? " was" : "s were"} skipped because WordPress sent no http or https address for ${skippedNoUrl === 1 ? "it" : "them"}.`,
+    );
   }
 
   const embeddingResult: Record<string, unknown> = { available: false };
@@ -195,7 +248,9 @@ export async function runSync(
     full,
     upserted: touched.length,
     removed,
-    cursor: new Date(maxModified || startedAt.getTime()).toISOString(),
+    base_url: client.baseUrl,
+    // Never later than the start: a post edited during the run may have been read before the edit.
+    cursor: new Date(Math.min(maxModified || Infinity, startedAt.getTime())).toISOString(),
     finished_at: new Date().toISOString(),
     embeddings: embeddingResult,
   };
@@ -209,7 +264,7 @@ async function upsertPost(
   tagMap: Map<number, WpTerm>,
 ) {
   const contentText = htmlToText(p.content);
-  const cleaned = sanitizeArticleHtml(p.content);
+  const cleaned = sanitizeArticleHtml(resolveRelativeUrls(p.content, p.link));
   const contentHtml =
     cleaned.trim() !== "" && Buffer.byteLength(cleaned, "utf8") <= MAX_CONTENT_HTML_BYTES
       ? cleaned
@@ -245,19 +300,13 @@ async function upsertPost(
 
 /**
  * After a full listing, rows that were not seen no longer exist as published posts. Rows that
- * ideas or articles point to are kept with status `removed` (they are foreign keys); the rest
- * are deleted.
+ * ideas, articles or search metrics point to are kept with status `removed` (they are foreign
+ * keys); the rest are deleted. Returns how many were not marked as removed before.
  */
-async function removeMissing(db: Db, siteId: string, seen: Set<number>): Promise<number> {
-  const missing = await db
-    .select({ id: wpPosts.id, wpId: wpPosts.wpId, status: wpPosts.status })
-    .from(wpPosts)
-    .where(
-      and(
-        eq(wpPosts.siteId, siteId),
-        seen.size > 0 ? notInArray(wpPosts.wpId, [...seen]) : undefined,
-      ),
-    );
+async function removeMissing(
+  db: Db,
+  missing: { id: string; wpId: number; status: string }[],
+): Promise<number> {
   if (missing.length === 0) return 0;
   const ids = missing.map((m) => m.id);
   const referenced = new Set<string>();
@@ -273,6 +322,12 @@ async function removeMissing(db: Db, siteId: string, seen: Set<number>): Promise
     .where(inArray(articles.refreshPostId, ids))) {
     if (r.id) referenced.add(r.id);
   }
+  for (const r of await db
+    .selectDistinct({ id: searchMetrics.wpPostId })
+    .from(searchMetrics)
+    .where(inArray(searchMetrics.wpPostId, ids))) {
+    if (r.id) referenced.add(r.id);
+  }
   const deletable = ids.filter((id) => !referenced.has(id));
   if (deletable.length > 0) await db.delete(wpPosts).where(inArray(wpPosts.id, deletable));
   if (referenced.size > 0) {
@@ -281,7 +336,7 @@ async function removeMissing(db: Db, siteId: string, seen: Set<number>): Promise
       .set({ status: "removed" })
       .where(inArray(wpPosts.id, [...referenced]));
   }
-  return missing.length;
+  return missing.filter((m) => m.status !== "removed").length;
 }
 
 /**

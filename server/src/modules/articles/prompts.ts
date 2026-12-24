@@ -129,9 +129,10 @@ function sectionsText(sections: readonly { key: string; html: string }[]): strin
 }
 
 /** The HTML the app accepts. Anything else is removed when the article is stored. */
-const ALLOWED_HTML =
+const ALLOWED_TAGS =
   'h2, h3, h4, p, ul, ol, li, blockquote, strong, em, a (href only; the app adds rel="noopener" itself), table, thead, tbody, tr, th, td';
-const HTML_CONTRACT = `html is the article body as an HTML fragment using only ${ALLOWED_HTML}. The site's theme shows the title as the page's h1, so the body starts below it (No h1). Images are placed by the app. No styles, classes, scripts, Markdown or code fences.`;
+const ALLOWED_HTML = `${ALLOWED_TAGS}, and for a refresh the images of the existing post as the request states`;
+const HTML_CONTRACT = `html is the article body as an HTML fragment using only ${ALLOWED_HTML}. The site's theme shows the title as the page's h1, so the body starts below it (No h1). New images are placed by the app. No styles, classes, scripts, Markdown or code fences.`;
 
 /** A voice example as the writer reads it. Reference texts come from outside the site. */
 export type ExemplarText = {
@@ -190,11 +191,19 @@ export function sitePostsBlock(posts: readonly ExemplarText[]): string | null {
     .join("\n\n")}`;
 }
 
-export type ExistingPost = { title: string; url: string; text: string } | null;
+export type ExistingPost = {
+  title: string;
+  url: string;
+  html: string;
+  /** Only the first part of a very long post is in `html`. */
+  cut: boolean;
+} | null;
 
 function existingPostBlock(e: ExistingPost): string | null {
   if (!e) return null;
-  return `## The existing post to refresh\n${wrapUntrusted("existing post", `URL: ${e.url}\nTitle: ${e.title}\n\n${e.text}`)}`;
+  return `## The existing post to refresh\n${wrapUntrusted("existing post", `URL: ${e.url}\nTitle: ${e.title}\n\n${e.html}`)}
+This is the HTML of the published post${e.cut ? ", which is longer: only its first part is shown" : ""}. The new version replaces the whole post.
+Images: the HTML you return may also contain the img elements of this post, with their figure and figcaption, copied unchanged. A program removes every other img. An img you leave out of the HTML, or of the replace text of an edit, is not in the new version.`;
 }
 
 function sitePagesBlock(pages: readonly { url: string; title: string }[]): string | null {
@@ -372,7 +381,7 @@ export function editorSystemPrompt(site: SiteBrief, g: Guidance, notEnforced: st
 
 Repair by editing passages, in the writer's voice. Leave alone what is good: a sound article needs few edits or none. Correct or remove a claim that is wrong. A claim you could not settle may stay, reported as not_found.
 
-The measurements in the request are counted by a program and are exact. The app places images.
+The measurements in the request are counted by a program and are exact. The app places new images.
 
 ## What to return
 - summary: two or three sentences for the person, starting with whether the article delivers its title.
@@ -478,7 +487,7 @@ the complete new HTML of the section, including its heading element if it has on
 </rewrite>
 <summary>one sentence, in English, saying what you changed</summary>
 
-Allowed HTML: ${ALLOWED_HTML}. No h1, styles, scripts or Markdown. Keep the section's heading level. Links to URLs that already appear in the article are known to work; any other link is checked and reported.`,
+Allowed HTML: ${ALLOWED_TAGS}, and the img, figure and figcaption elements the section already has, copied unchanged. A program removes every other img. No h1, styles, scripts or Markdown. Keep the section's heading level. Links to URLs that already appear in the article are known to work; any other link is checked and reported.`,
     `## Text from outside this application\n${UNTRUSTED_CONTENT_RULES}`,
   );
   return parts.join("\n\n");

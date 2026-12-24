@@ -85,8 +85,10 @@ export class WordPressMock {
   delayMs = 0;
   autosavesEnabled = true;
   mediaRejectStatus: number | null = null;
-  /** Leave out the `X-WP-Total` header, like a proxy that strips it. */
+  /** Leave out the `X-WP-Total` and `X-WP-TotalPages` headers, like a proxy that strips them. */
   omitTotalHeader = false;
+  /** Runs after every answered post listing, for example to change a post between two pages. */
+  afterPostList: ((query: Record<string, string>) => void) | null = null;
 
   private nextId = 100;
   private server: Server | null = null;
@@ -133,6 +135,7 @@ export class WordPressMock {
     this.drops = [];
     this.mediaRejectStatus = null;
     this.omitTotalHeader = false;
+    this.afterPostList = null;
   }
 
   clearLog(): void {
@@ -339,11 +342,18 @@ export class WordPressMock {
     }
     if ((p === "/categories" || p === "/tags") && method === "GET") {
       const list = p === "/categories" ? this.categories : this.tags;
-      respond(200, list, { "x-wp-total": String(list.length), "x-wp-totalpages": "1" });
+      const perPage = Math.min(100, Number(query.per_page ?? 10));
+      const page = Number(query.page ?? 1);
+      // Terms have no error for a page past the end: the list is empty.
+      respond(200, list.slice((page - 1) * perPage, page * perPage), {
+        "x-wp-total": String(list.length),
+        "x-wp-totalpages": String(Math.ceil(list.length / perPage)),
+      });
       return;
     }
     if (p === "/posts" && method === "GET") {
       this.listPosts(query, respond);
+      this.afterPostList?.(query);
       return;
     }
     if (p === "/posts" && method === "POST") {
@@ -510,6 +520,10 @@ export class WordPressMock {
       return wanted.includes(p.status);
     });
     if (q.slug) list = list.filter((p) => p.slug === q.slug);
+    if (q.include) {
+      const ids = q.include.split(",").map(Number);
+      list = list.filter((p) => ids.includes(p.id));
+    }
     if (q.search) {
       const s = q.search.toLowerCase();
       list = list.filter((p) => `${p.title} ${p.excerpt} ${p.content}`.toLowerCase().includes(s));
@@ -518,25 +532,36 @@ export class WordPressMock {
       const after = Date.parse(`${q.modified_after.replace(/Z$/, "")}Z`);
       list = list.filter((p) => Date.parse(`${p.modified}Z`) > after);
     }
-    list.sort((a, b) =>
-      q.order === "desc"
-        ? b.modified.localeCompare(a.modified)
-        : a.modified.localeCompare(b.modified) || a.id - b.id,
-    );
+    // WordPress sorts by date, newest first, unless asked otherwise.
+    const compare = (a: MockPost, b: MockPost) =>
+      (q.orderby === "id"
+        ? 0
+        : q.orderby === "modified"
+          ? a.modified.localeCompare(b.modified)
+          : a.date.localeCompare(b.date)) || a.id - b.id;
+    list.sort((a, b) => (q.order === "asc" ? compare(a, b) : compare(b, a)));
     const perPage = Math.min(100, Number(q.per_page ?? 10));
     const page = Number(q.page ?? 1);
     const totalPages = Math.ceil(list.length / perPage);
-    if (page > 1 && page > totalPages) {
+    // `offset` replaces `page`, also in the check for a page past the end.
+    const start = q.offset !== undefined ? Number(q.offset) : (page - 1) * perPage;
+    if (q.offset === undefined && page > 1 && page > totalPages) {
       respond(400, {
         code: "rest_post_invalid_page_number",
         message: "The page number requested is larger than the number of pages available.",
       });
       return;
     }
-    const slice = list.slice((page - 1) * perPage, page * perPage);
+    const slice = list.slice(start, start + perPage);
+    const fields = q._fields?.split(",");
     respond(
       200,
-      slice.map((p) => this.postJson(p, q.context ?? "view")),
+      slice.map((p) => {
+        const json = this.postJson(p, q.context ?? "view");
+        return fields
+          ? Object.fromEntries(Object.entries(json).filter(([k]) => fields.includes(k)))
+          : json;
+      }),
       { "x-wp-total": String(list.length), "x-wp-totalpages": String(totalPages) },
     );
   }
@@ -550,7 +575,7 @@ export class WordPressMock {
     res.statusCode = status;
     res.setHeader("content-type", "application/json");
     for (const [k, v] of Object.entries(headers)) {
-      if (this.omitTotalHeader && k === "x-wp-total") continue;
+      if (this.omitTotalHeader && k.startsWith("x-wp-total")) continue;
       res.setHeader(k, v);
     }
     res.end(JSON.stringify(data));

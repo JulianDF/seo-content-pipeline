@@ -1513,7 +1513,8 @@ function registerRoutes(
     if (l.article.status !== "archived") {
       return reply.code(409).send({ error: "not_archived", status: l.article.status });
     }
-    const status: ArticleStatus = l.article.wpPostId
+    // Not `wpPostId`: it is cleared when another WordPress site is connected.
+    const status: ArticleStatus = l.article.pushedAt
       ? "pushed"
       : l.article.currentVersionId
         ? "review"

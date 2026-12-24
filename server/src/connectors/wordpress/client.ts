@@ -63,6 +63,8 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_UPLOAD_TIMEOUT_MS = 60_000;
 const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
+/** Stops a listing that never ends. */
+const MAX_LISTED_POSTS = 200_000;
 
 /** Reads a response body but stops and fails when it is larger than `maxBytes`. */
 async function readCapped(
@@ -164,6 +166,8 @@ export type WpPost = {
   tags: number[];
   featuredMedia: number;
   meta: Record<string, unknown>;
+  /** True when title, content and excerpt are the raw stored values, not rendered HTML. */
+  raw: boolean;
 };
 
 export type WpTerm = { id: number; name: string; slug: string; count: number; parent: number };
@@ -185,6 +189,12 @@ export type ListPostsOptions = {
   status?: WpPostStatus | "any" | WpPostStatus[];
   page?: number;
   perPage?: number;
+  /** Posts to skip. WordPress ignores `page` when it is given. */
+  offset?: number;
+  /** Only the posts with these ids. */
+  include?: number[];
+  /** Ask only for these response fields. The others come back empty. */
+  fields?: string[];
   /** ISO 8601. Only posts modified after this instant. */
   modifiedAfter?: string;
   search?: string;
@@ -243,6 +253,8 @@ function textField(v: unknown): string {
   return typeof v.raw === "string" ? v.raw : str(v.rendered);
 }
 
+const isRaw = (v: unknown): boolean => isRecord(v) && typeof v.raw === "string";
+
 export function parsePost(v: unknown): WpPost {
   if (!isRecord(v) || typeof v.id !== "number") {
     throw new WordPressError("invalid_response", "WordPress returned an unexpected post format.");
@@ -264,6 +276,7 @@ export function parsePost(v: unknown): WpPost {
     tags: numList(v.tags),
     featuredMedia: num(v.featured_media),
     meta: isRecord(v.meta) ? v.meta : {},
+    raw: isRaw(v.title) && isRaw(v.content) && isRaw(v.excerpt),
   };
 }
 
@@ -690,6 +703,9 @@ export class WordPressClient {
           status,
           page,
           per_page: opts.perPage ?? 100,
+          offset: opts.offset,
+          include: opts.include?.join(","),
+          _fields: opts.fields?.join(","),
           modified_after: opts.modifiedAfter,
           search: opts.search,
           slug: opts.slug,
@@ -721,15 +737,50 @@ export class WordPressClient {
     };
   }
 
-  /** Walks every page of `listPosts`. */
-  async *iteratePosts(opts: Omit<ListPostsOptions, "page"> = {}): AsyncGenerator<WpPost[]> {
-    let page = 1;
+  /**
+   * Walks all posts of a listing. A response that is too large is asked for again with half the
+   * page size. A single post that is still too large is passed to `onTooLarge` (without its
+   * content) and skipped.
+   */
+  async *iteratePosts(
+    opts: Omit<ListPostsOptions, "page" | "offset"> & { onTooLarge?: (post: WpPost) => void } = {},
+  ): AsyncGenerator<WpPost[]> {
+    const { onTooLarge, ...query } = opts;
+    const perPage = opts.perPage ?? 100;
+    let size = perPage;
+    let offset = 0;
     for (;;) {
-      const res = await this.listPosts({ ...opts, page });
+      let res: PostList;
+      try {
+        res = await this.listPosts({ ...query, perPage: size, offset });
+      } catch (err) {
+        if (!(err instanceof WordPressError) || err.code !== "too_large") throw err;
+        if (size > 1) {
+          size = Math.floor(size / 2);
+          continue;
+        }
+        if (!onTooLarge) throw err;
+        res = await this.listPosts({
+          ...query,
+          perPage: 1,
+          offset,
+          fields: ["id", "status", "slug", "link"],
+        });
+        for (const p of res.posts) onTooLarge(p);
+        res.posts = [];
+        offset += 1;
+        size = perPage;
+        if (res.totalHeader !== null && offset >= res.totalHeader) return;
+        continue;
+      }
       if (res.posts.length > 0) yield res.posts;
-      if (page >= res.totalPages || res.posts.length === 0) return;
-      page += 1;
-      if (page > 2000) throw new WordPressError("invalid_response", "Too many pages of posts.");
+      offset += size;
+      // Without the total header (some proxies strip it) a full page means there may be more.
+      const done = res.totalHeader !== null ? offset >= res.totalHeader : res.posts.length < size;
+      if (done) return;
+      if (offset > MAX_LISTED_POSTS) {
+        throw new WordPressError("invalid_response", "Too many pages of posts.");
+      }
     }
   }
 
@@ -761,7 +812,8 @@ export class WordPressClient {
         const term = parseTerm(t);
         if (term) out.push(term);
       }
-      if (page >= Number(headers.get("x-wp-totalpages") ?? 1)) break;
+      const totalPages = headers.get("x-wp-totalpages");
+      if (totalPages !== null ? page >= Number(totalPages) : data.length < 100) break;
     }
     return out;
   }
@@ -897,16 +949,19 @@ export class WordPressClient {
       timeoutMs: this.uploadTimeoutMs,
     });
     let media = parseMedia(data);
-    if (input.altText || input.title) {
-      const res = await this.json("POST", `/wp/v2/media/${media.id}`, {
-        json: {
-          ...(input.altText ? { alt_text: input.altText } : {}),
-          ...(input.title ? { title: input.title } : {}),
-        },
-      });
-      media = parseMedia(res.data);
-    }
+    if (input.altText || input.title) media = await this.updateMedia(media.id, input);
     return media;
+  }
+
+  /** Sets the alt text and title of a media item. Empty values are left as they are. */
+  async updateMedia(id: number, texts: { altText?: string; title?: string }): Promise<WpMedia> {
+    const { data } = await this.json("POST", `/wp/v2/media/${id}`, {
+      json: {
+        ...(texts.altText ? { alt_text: texts.altText } : {}),
+        ...(texts.title ? { title: texts.title } : {}),
+      },
+    });
+    return parseMedia(data);
   }
 
   async getMedia(id: number): Promise<WpMedia | null> {

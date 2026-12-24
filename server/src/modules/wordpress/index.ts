@@ -32,11 +32,17 @@ import { pushGate } from "./gate.js";
 import { MEDIA_IMPORT_JOB, mediaImportPayloadSchema, runMediaImport } from "./media-import.js";
 import { approvedState, PUSH_JOB, pushPayloadSchema, runPush } from "./push.js";
 import { getWordPressClient } from "./service.js";
+import { forgetWordPressIds, hasWordPressIds, isSameSite, wordpressBusy } from "./site-change.js";
 import { getSiteCheck, runSiteCheck } from "./site-check.js";
 import { runSync, SYNC_JOB, syncPayloadSchema } from "./sync.js";
 
 const PAGE_SIZE = 25;
 const idParams = z.object({ id: z.uuid() });
+const WORDPRESS_BUSY = {
+  error: "wordpress_busy",
+  message:
+    "The WordPress address cannot change while a push, a sync or a media import is waiting or running. Try again when it has finished.",
+};
 
 function sameOrigin(a: string, b: string): boolean {
   try {
@@ -136,7 +142,16 @@ const mod: AppModule = {
           });
         }
 
+        // Stored post and media ids belong to one WordPress site.
+        const oldUrl = typeof stored?.config.base_url === "string" ? stored.config.base_url : null;
+        const addressChanged =
+          oldUrl !== null ? oldUrl !== baseUrl : await hasWordPressIds(db, siteId);
+        if (addressChanged && (await wordpressBusy(db, siteId))) {
+          return reply.code(409).send(WORDPRESS_BUSY);
+        }
+
         let extra: Record<string, unknown> = {};
+        let sameSite = false;
         let tested: Awaited<ReturnType<WordPressClient["testConnection"]>> | null = null;
         if (q.data.skip_test !== "true") {
           tested = await new WordPressClient({
@@ -161,18 +176,60 @@ const mod: AppModule = {
             seo_plugins: normalizeSeoPlugins(tested.seoPlugins),
             ...(tested.restRoute ? { rest_route: true } : {}),
           };
+          if (addressChanged) {
+            try {
+              sameSite = await isSameSite(
+                db,
+                siteId,
+                new WordPressClient({
+                  baseUrl,
+                  username: body.data.username,
+                  applicationPassword: password,
+                  restRoute: tested.restRoute,
+                }),
+              );
+            } catch (err) {
+              if (!(err instanceof WordPressError)) throw err;
+              return reply
+                .code(422)
+                .send({ error: "connection_failed", code: err.code, message: err.message });
+            }
+          }
         }
-        await setConnection(ctx, siteId, "wordpress", {
-          config: { base_url: baseUrl, username: body.data.username, ...extra },
-          secret: body.data.application_password,
+        const saved = await db.transaction(async (transaction) => {
+          const tx = transaction as unknown as Db;
+          if (addressChanged) {
+            if (await wordpressBusy(tx, siteId)) return false;
+            if (!sameSite) await forgetWordPressIds(tx, siteId);
+          }
+          await setConnection({ db: tx, config: ctx.config }, siteId, "wordpress", {
+            config: { base_url: baseUrl, username: body.data.username, ...extra },
+            secret: body.data.application_password,
+          });
+          if (tested) await setConnectionStatus(tx, siteId, "wordpress", { ok: true });
+          await recordEvent(tx, {
+            siteId,
+            type: "wordpress.connection_saved",
+            actorUserId: req.user?.id ?? null,
+            data: {
+              tested: tested !== null,
+              ...(addressChanged ? { address_changed: true, same_site: sameSite } : {}),
+            },
+          });
+          if (addressChanged) {
+            await enqueue(tx, {
+              siteId,
+              type: SYNC_JOB,
+              payload: { full: true },
+              subjectType: "site",
+              subjectId: siteId,
+              dedupe: true,
+              ...(req.user ? { createdBy: req.user.id } : {}),
+            });
+          }
+          return true;
         });
-        if (tested) await setConnectionStatus(db, siteId, "wordpress", { ok: true });
-        await recordEvent(db, {
-          siteId,
-          type: "wordpress.connection_saved",
-          actorUserId: req.user?.id ?? null,
-          data: { tested: tested !== null },
-        });
+        if (!saved) return reply.code(409).send(WORDPRESS_BUSY);
         return { connection: await connectionView(siteId) };
       },
     );

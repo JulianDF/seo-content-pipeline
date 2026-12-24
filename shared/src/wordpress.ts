@@ -54,6 +54,10 @@ export const pushStateSchema = z.object({
   version_id: z.string().nullable(),
   started_at: z.string(),
   wp_post_id: z.number().int().optional(),
+  /** Hash of the draft as WordPress returned it after the last write. Shows edits made there. */
+  fingerprint: z.string().optional(),
+  /** Hash of the title and text of an update whose answer has not arrived. */
+  sent: z.string().optional(),
   seo: z.object({ written: z.boolean(), reason: z.string().optional() }).optional(),
   warnings: z.array(z.string()).optional(),
 });
@@ -90,5 +94,18 @@ export const beforePushSchema = z.object({
     text: z.number(),
   }),
   refresh: z.boolean(),
+  /**
+   * For a refresh: what the live post has and the new version lacks, and whether the live post
+   * was modified after the refresh was created. Null when it is no refresh or the live post could
+   * not be read.
+   */
+  live_post: z
+    .object({
+      lost_images: z.number(),
+      lost_embeds: z.number(),
+      lost_links: z.number(),
+      modified: z.boolean(),
+    })
+    .nullable(),
 });
 export type BeforePush = z.infer<typeof beforePushSchema>;

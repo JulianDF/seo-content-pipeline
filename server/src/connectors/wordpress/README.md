@@ -6,9 +6,9 @@ Auth is an Application Password (WordPress 5.6+, Users, Profile) sent as HTTP Ba
 
 ## What the connector does
 
-- Reads published posts (paginated, incremental by `modified_after`), categories, tags and media.
+- Reads published posts (incremental by `modified_after`), categories, tags and media. Posts are read by `offset`, with only the fields that are needed (`_fields`). A page over the 5 MB response limit is asked for again with half the page size; a single post over the limit is skipped and reported. When the total headers are missing, reading goes on while full pages come back.
 - Creates posts only as `draft`. The client type does not allow `publish`.
-- Uploads media. A file is found again by its slug, so a crash between upload and saving the media id does not upload twice.
+- Uploads media. A file is found again by its slug, so a crash between upload and saving the media id does not upload twice. Its alt text and title are set again if they differ.
 - Saves a proposed refresh of a published post without touching the live page (see below).
 - Writes Yoast SEO title, meta description and focus keyphrase (the article's target keyword).
 
@@ -19,10 +19,21 @@ Unregistered post meta is silently dropped by WordPress, so a token cannot be st
 1. Before any WordPress call, the job writes `articles.push_state` with a random token.
 2. The token is added to the post content as an HTML comment (`<!-- scp-push-<token> -->`). It is invisible on the page and WordPress keeps it for every role.
 3. On a retry the job looks the post up by the saved id, then by a REST search for the token (any status except trash), and updates that post. It never creates a second one. A post that was published in the meantime is not overwritten.
+4. After each write to a draft, `push_state.fingerprint` holds a hash of the draft as WordPress returned it (raw title, content, excerpt, slug, categories, tags, featured image). If the draft no longer matches before the next update, a person edited it: it is left alone, a new token is saved, a new draft is created and the push result has a warning. The hash is cleared just before an update, so an update whose answer was lost is not taken for an edit.
 
 The job payload holds what the person approved: the article's revision, version id and featured image. The job compares them at the start of every attempt and again, under the article's row lock, before it marks the article as pushed. If they differ it fails with `changed_since_push` and the article stays in review; pushing again updates the same draft. While a push is queued or running, changes to the text, details, images or status of the article answer 409 `push_running` (`modules/articles/edit-lock.ts`).
 
+## Full sync
+
+A full run lists the posts by id, so an edit during the run moves nothing. Stored posts that were not listed are asked for by id (`include`) before they are removed; if that request fails, the job fails and nothing is removed. Posts that ideas, articles or search data refer to are kept with status `removed`.
+
+## Another address
+
+Post and media ids belong to one WordPress site. When the saved address changes (`modules/wordpress/site-change.ts`), up to 5 of the oldest stored posts are looked up at the new address. If most have the same id and slug, it is the same site after a move and all ids are kept. Otherwise, and always with `skip_test=true`, the stored posts and ids are forgotten; pushed articles keep their links. Both cases queue a full sync. The change is refused with 409 `wordpress_busy` while a push, sync or media import is queued or running.
+
 ## Refresh of a published post
+
+Before anything is saved, the live post must still have the slug it had at the last sync; otherwise the push fails and asks for a sync.
 
 `POST /wp/v2/posts/<id>/autosaves` stores the proposal as an autosave revision of the post. Verified on a live site: the public page is byte-identical afterwards, the post's own title and content are unchanged, and the editor shows its "autosave newer than the saved version" notice. A second call by the same user replaces the first. SEO fields, featured image, categories and tags cannot be stored in a revision, so they are shown for manual copying.
 

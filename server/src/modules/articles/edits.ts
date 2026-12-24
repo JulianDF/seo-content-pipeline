@@ -15,7 +15,9 @@ import type { Rule } from "@scp/shared/playbook";
 import { z } from "zod";
 import {
   htmlToText,
+  imageSources,
   joinSections,
+  keepKnownImages,
   sanitizeArticleHtml,
   slugifyHeading,
   splitSections,
@@ -124,17 +126,25 @@ export type EditResult = {
 /**
  * Applies the editor's edits to a draft. With `apply` false every edit becomes a note. An edit
  * whose text is not found exactly once in its section, or that would remove most of the article,
- * becomes a note too. `fixedSlug`: a refresh keeps the slug of the published post.
+ * becomes a note too. `fixedSlug`: a refresh keeps the slug of the published post. An edit may only
+ * use images the draft has, or those in `images` (the existing post of a refresh).
  */
 export function applyEdits(
   out: Pick<EditorOutput, "edits" | "meta_edits">,
-  draft: { html: string; meta: Record<MetaField, string>; language: string; fixedSlug?: boolean },
+  draft: {
+    html: string;
+    meta: Record<MetaField, string>;
+    language: string;
+    fixedSlug?: boolean;
+    images?: ReadonlySet<string>;
+  },
   apply: boolean,
 ): EditResult {
   const sections = splitSections(draft.html).map((s) => ({
     key: s.key,
     html: withoutAppRel(s.html),
   }));
+  const images = new Set([...imageSources(draft.html), ...(draft.images ?? [])]);
   const minWords = wordCountOf(draft.html, draft.language) * MIN_KEPT_SHARE;
   const result: EditResult = {
     html: draft.html,
@@ -172,7 +182,7 @@ export function applyEdits(
     const quote = htmlToText(wholeSection ? before : e.find);
     if (apply && section && changed !== null) {
       // Sanitised per section, so an unclosed tag cannot swallow the next one.
-      section.html = withoutAppRel(sanitizeArticleHtml(changed));
+      section.html = withoutAppRel(keepKnownImages(sanitizeArticleHtml(changed), images));
       if (section.html === before) {
         result.outcomes.push("unchanged");
         continue;
