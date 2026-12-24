@@ -1,12 +1,54 @@
 # SEO Content Pipeline
 
-SEO Content Pipeline is a self-hosted web application for teams that publish search content on WordPress. A model proposes article ideas from audience data and from the posts already on the site. A person picks the ideas worth writing. A model drafts each article from the brief, the site's editorial guidelines and a style guide. An SEO specialist model reads the draft against a researched set of SEO advice (the playbook) and asks the writer for changes. A third pass, the editor, checks risky claims, sourcing and voice, and repairs what it can. A person edits and approves the result, and the app pushes it to WordPress as a draft post. Every two weeks a research run checks a list of watched SEO and AI-search sources. What changed there, search results and the edits people make come back as proposed changes to the playbook, and a person decides which ones to keep.
+This self-hosted application helps editorial teams turn audience research into WordPress drafts. One model writes, a second reviews the draft for SEO and a third pass edits it. A person picks the brief and approves the final article.
 
-It runs with `docker compose up`. You bring your own model provider keys and your own WordPress site. It is free for noncommercial use; see [Licence](#licence).
+[Watch the walkthrough](https://julianfeder.me/work/sparks-content-pipeline/) · [Run locally](#quick-start) · [Testing](#development) · [Deployment limits](#status-and-limits)
 
-## The problem
+[![SEO Content Pipeline walkthrough preview](https://julianfeder.me/media/content-pipeline-walkthrough.jpg)](https://julianfeder.me/work/sparks-content-pipeline/)
+
+You bring your own model provider keys and WordPress site. It runs with `docker compose up`. The [licence](#licence) allows free noncommercial use.
+
+## Business problem
 
 Publishing search content usually starts with briefing a writer and waiting for the draft. The draft often needs heavy rewriting. SEO rules are applied by hand, and they go stale because nobody has time to re-check them. When an editor fixes the same problem in ten drafts, nothing records it, so the eleventh draft has the same problem.
+
+## Workflow and integrations
+
+```mermaid
+flowchart TD
+  A[Audience reports and WordPress posts] --> B[Ideas with evidence]
+  B --> C[Person picks an idea and adjusts the brief]
+  C --> D[Writer model drafts]
+  D --> E[SEO specialist model reviews the draft]
+  E --> F[Writer revises once, if asked]
+  F --> G[Editor model checks risky claims and edits]
+  G --> H[Person edits and approves]
+  H --> I[WordPress draft]
+  I -->|after a person publishes it| J[Search Console results]
+  J -->|refresh ideas| B
+  J --> L[Proposed changes]
+  H --> K[Edits and comments]
+  K --> L
+  W[Watched SEO sources] --> L
+  L --> M{Person accepts}
+  M --> P[SEO playbook]
+  M --> S[Style guide]
+  P -.-> B
+  P -.-> E
+  P -.-> G
+  S -.-> D
+  S -.-> G
+```
+
+The writer also gets the site's editorial guidelines. The SEO playbook is a set of researched SEO rules; the writer does not see it and acts on the SEO specialist's requests.
+
+### Design decisions
+
+A person can edit an idea before writing starts, so changes to the brief come before the cost of a full article. The editor model checks risky claims against the pages the draft cites, what it knows and, where the provider supports it, web search, and lists each as supported, contradicted or not found. These are a model's judgments, not verified facts. The push creates a WordPress draft; the app has no publish function.
+
+### Validation and deployment
+
+The [writer evaluation](evals/README.md) compares prompts and models on six invented cases. Its rubric scores are given by a model, and no quality results from it are published yet. An offline provider with canned answers checks that the evaluation runs, not how good the writing is. Development checks exercised the Anthropic adapter and the WordPress connector (with Yoast SEO) against real services. The Search Console connector was tested only against a local mock server. See [Status and limits](#status-and-limits).
 
 ## What it does
 
@@ -18,23 +60,6 @@ Publishing search content usually starts with briefing a writer and waiting for 
 6. A person approves and pushes. The app creates a draft post in WordPress. It never publishes.
 7. Search results from Google Search Console come back per published page. The app compares posts, flags declining ones, and proposes refreshes as new ideas.
 8. Edits, comments, rejected ideas and search results are turned into proposed changes to the playbook and the style guide. A person accepts or rejects each change. Playbook research also only proposes changes (see "Playbook research").
-
-```mermaid
-flowchart LR
-  A[Audience data and site posts] --> B[Ideas with evidence]
-  B --> C{Person picks}
-  C --> D[Writer job: write, SEO, images, edit]
-  D --> E{Person edits and approves}
-  E --> F[WordPress draft post]
-  F --> G[Search Console results]
-  E --> H[Edits and comments]
-  G --> I[Proposed playbook changes]
-  H --> I
-  I --> J{Person accepts}
-  J --> K[Playbook]
-  K --> D
-  K --> B
-```
 
 ## What a person decides and what the software does
 
@@ -322,7 +347,7 @@ What was verified, and how:
 - The OpenAI adapter (text, embeddings, images) and the Google image adapter were written against documentation and have never been called live.
 - The Google Search Console connector was written against documentation and tested only against a local mock server.
 - Email and webhook delivery were tested with injected transports, not against a real mail server or receiver.
-- CI has not run yet. The workflow in `.github/workflows/ci.yml` has not been executed on GitHub.
+- CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, type checks, the build and the server and web tests, with Postgres, on pull requests and pushes to `main`. Runs on `main` were passing as of 2026-12-24. It has no model keys, so it does not check live providers or writing quality.
 
 Limits:
 
