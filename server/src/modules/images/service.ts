@@ -682,6 +682,9 @@ export async function updateImageText(
 
 // ---- generation ----
 
+/** Most `images.generate` jobs that may be queued or running for the site at once. */
+export const MAX_ACTIVE_GENERATIONS = 3;
+
 export async function imageRoleStatus(
   ctx: Ctx,
   siteId: string,

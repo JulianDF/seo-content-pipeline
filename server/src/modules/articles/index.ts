@@ -59,6 +59,7 @@ import {
   type ArticleRow,
   addVersion,
   articleWords,
+  EDITABLE,
   getArticle,
   getCurrentVersionRow,
   getVersionByNumber,
@@ -77,7 +78,6 @@ import { runWrite, writePayloadSchema } from "./writer.js";
 
 const PAGE_SIZE = 25;
 const AUTOSAVE_WINDOW_MS = 10 * 60 * 1000;
-const EDITABLE: readonly ArticleStatus[] = ["review", "failed"];
 /** Statuses in which PATCH /api/articles/:id may change details. */
 const DETAILS_EDITABLE: readonly ArticleStatus[] = ["queued", "outline_review", "review", "failed"];
 /** Fields the measurements read. Every changed field bumps the revision, these or not. */
@@ -1392,7 +1392,8 @@ function registerRoutes(
         .set({ status: "queued", editorialReport: report, updatedAt: new Date() })
         .where(mine);
       // The same job again keeps its finished steps, so finished work is not paid for twice.
-      const again = last ? await retryJob(exec, last.id) : null;
+      const retried = last ? await retryJob(exec, last.id) : null;
+      const again = retried?.ok ? retried.job : null;
       const job = again ?? (await enqueueWrite(siteId, article.id, req.user?.id, exec));
       if (again) await tx.update(articles).set({ lastJobId: again.id }).where(mine);
       await recordEvent(exec, {

@@ -772,6 +772,8 @@ export const settingsMessages = {
   "settings.notif.email.error.port": "Enter a port from 1 to 65535.",
   "settings.notif.email.error.from": "Enter a valid sender address.",
   "settings.notif.email.error.to": "Add at least one valid recipient address.",
+  "settings.notif.email.error.loginAgain":
+    "The server, port or encryption changed, so enter the username and password again, or remove the login. The saved login is not sent to a different server.",
   "settings.notif.email.error.login":
     "Enter both the username and the password, or leave both empty.",
 

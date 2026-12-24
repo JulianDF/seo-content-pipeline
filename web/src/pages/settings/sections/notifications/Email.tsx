@@ -1,7 +1,7 @@
 import type { SmtpInput } from "@scp/shared/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../../../../api/client.js";
+import { ApiError, api } from "../../../../api/client.js";
 import { qk } from "../../../../api/keys.js";
 import { useUnsaved } from "../../../../hooks/useUnsaved.js";
 import { t } from "../../../../i18n/t.js";
@@ -88,8 +88,17 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  const [loginRefused, setLoginRefused] = useState(false);
 
   const portNum = Number(port);
+  // The server only reuses a saved login for the same target.
+  const mustReenter =
+    connection?.has_login === true &&
+    (host.trim().toLowerCase() !== connection.host.toLowerCase() ||
+      portNum !== connection.port ||
+      secure !== connection.secure);
+  const enteringLogin = loginAction === "set" || (loginAction === "keep" && mustReenter);
+  const loginEmpty = username === "" || password === "";
   const problems = {
     host: host.trim() === "" ? t("settings.notif.email.error.host") : undefined,
     port:
@@ -102,9 +111,11 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
         ? t("settings.notif.email.error.to")
         : undefined,
     login:
-      loginAction === "set" && (username !== "") !== (password !== "")
-        ? t("settings.notif.email.error.login")
-        : undefined,
+      enteringLogin && loginEmpty && (mustReenter || loginRefused)
+        ? t("settings.notif.email.error.loginAgain")
+        : enteringLogin && (username !== "") !== (password !== "")
+          ? t("settings.notif.email.error.login")
+          : undefined,
   };
   const hasProblem = Object.values(problems).some(Boolean);
   const needsPrivate = secure === "none" && !isLocal(host);
@@ -133,7 +144,7 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       from: from.trim(),
       to,
       allow_private: needsPrivate ? allowPrivate : false,
-      ...(loginAction === "set" && username !== "" ? { username, password } : {}),
+      ...(enteringLogin && username !== "" ? { username, password } : {}),
       ...(loginAction === "remove" ? { username: "", password: "" } : {}),
     };
     const res = await run(() => api.put("/api/notifications/email", body, smtpViewSchema), {
@@ -144,6 +155,11 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       setUsername("");
       toast.show({ tone: "success", title: t("settings.notif.email.saved") });
       void qc.invalidateQueries({ queryKey: qk.settings.item("notification-email") });
+    } else if (res.error instanceof ApiError && res.error.code === "password_required") {
+      // Another tab or person changed the saved server, so this form did not know.
+      setLoginAction("set");
+      setLoginRefused(true);
+      setShowErrors(true);
     } else {
       setError(describeError(res.error));
     }
@@ -240,7 +256,7 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
       />
       <div className={`${s.stack} ${s.subgroup}`}>
         <h4 className={s.groupTitle}>{t("settings.notif.email.login")}</h4>
-        {connection?.has_login && loginAction === "keep" ? (
+        {connection?.has_login && loginAction === "keep" && !mustReenter ? (
           <div className={s.secretRow}>
             <StatusDot tone="success">{t("settings.secret.saved")}</StatusDot>
             <Button size="sm" onClick={() => setLoginAction("set")}>
@@ -261,14 +277,18 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
           </div>
         ) : (
           <>
-            <Field label={t("settings.notif.email.username")} optional>
+            <Field label={t("settings.notif.email.username")} optional={!mustReenter}>
               <TextInput
                 value={username}
                 autoComplete="off"
                 onChange={(e) => setUsername(e.target.value)}
               />
             </Field>
-            <Field label={t("settings.notif.email.password")} optional error={sh.login}>
+            <Field
+              label={t("settings.notif.email.password")}
+              optional={!mustReenter}
+              error={sh.login}
+            >
               <TextInput
                 type="password"
                 value={password}
@@ -279,11 +299,17 @@ function EmailForm({ connection }: { connection: SmtpConnection | null }) {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </Field>
-            {connection?.has_login && (
+            {(connection?.has_login || loginRefused) && (
               <div className={s.actions}>
-                <Button size="sm" onClick={() => setLoginAction("keep")}>
-                  {t("settings.notif.email.login.keep")}
-                </Button>
+                {mustReenter || loginRefused ? (
+                  <Button size="sm" variant="quiet" onClick={() => setLoginAction("remove")}>
+                    {t("settings.secret.remove")}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => setLoginAction("keep")}>
+                    {t("settings.notif.email.login.keep")}
+                  </Button>
+                )}
               </div>
             )}
           </>

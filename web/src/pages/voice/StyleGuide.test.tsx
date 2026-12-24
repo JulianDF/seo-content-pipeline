@@ -132,6 +132,7 @@ async function press(el: HTMLElement | undefined) {
   await settle();
 }
 async function type(value: string) {
+  await vi.waitFor(() => expect(visibleBox()).not.toBeNull());
   const box = visibleBox();
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;

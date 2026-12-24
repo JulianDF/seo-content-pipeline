@@ -1,11 +1,13 @@
-import { JOB_STATUSES } from "@scp/shared";
+import { canControlJob, JOB_STATUSES } from "@scp/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Config } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { getJob, type JobRow, listJobs, requestCancel, retry } from "../../jobs/queue.js";
+import { recordEvent } from "../../lib/events.js";
 import { invalidRequest } from "../../lib/validation.js";
 import { getArticle, hasPersonEdits, WRITE_JOB } from "../../modules/articles/service.js";
+import { MAX_ACTIVE_GENERATIONS } from "../../modules/images/service.js";
 
 /** Structural type of a Fastify preHandler that sends a reply (401, 403) to reject. */
 // biome-ignore lint/suspicious/noConfusingVoidType: matches the Fastify hook return type
@@ -52,6 +54,25 @@ export function toJobView(job: JobRow) {
   };
 }
 
+/** The same body as the admin guard. */
+const FORBIDDEN = { error: "forbidden" } as const;
+
+function recordJobEvent(
+  db: Pick<Db, "insert">,
+  type: "job.cancel_requested" | "job.retried",
+  job: JobRow,
+  req: FastifyRequest,
+): Promise<void> {
+  return recordEvent(db, {
+    siteId: job.siteId,
+    type,
+    subjectType: "job",
+    subjectId: job.id,
+    actorUserId: req.user?.id ?? null,
+    data: { job_type: job.type },
+  });
+}
+
 export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): void {
   const { db, getSiteId } = deps;
   const preHandler = deps.guards.requireUser;
@@ -87,8 +108,14 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): voi
   app.post("/api/jobs/:id/cancel", { preHandler }, async (req, reply) => {
     const p = idParams.safeParse(req.params);
     if (!p.success) return reply.code(400).send(invalidRequest(p));
-    if (!(await findOwned(p.data.id))) return reply.code(404).send({ error: "not_found" });
-    const updated = await requestCancel(db, p.data.id);
+    const job = await findOwned(p.data.id);
+    if (!job) return reply.code(404).send({ error: "not_found" });
+    if (!canControlJob(req.user?.role, job.type)) return reply.code(403).send(FORBIDDEN);
+    const updated = await db.transaction(async (tx) => {
+      const row = await requestCancel(tx as unknown as Db, job.id);
+      if (row) await recordJobEvent(tx, "job.cancel_requested", row, req);
+      return row;
+    });
     if (!updated) return reply.code(409).send({ error: "not_cancellable" });
     return toJobView(updated);
   });
@@ -98,6 +125,7 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): voi
     if (!p.success) return reply.code(400).send(invalidRequest(p));
     const job = await findOwned(p.data.id);
     if (!job) return reply.code(404).send({ error: "not_found" });
+    if (!canControlJob(req.user?.role, job.type)) return reply.code(403).send(FORBIDDEN);
     // Writing again replaces what a person changed. Only POST /api/articles/:id/retry can
     // confirm that, and it keeps the old fields.
     if (job.type === WRITE_JOB && job.subjectId) {
@@ -106,8 +134,30 @@ export function registerJobRoutes(app: FastifyInstance, deps: JobRouteDeps): voi
         return reply.code(409).send({ error: "has_edits" });
       }
     }
-    const updated = await retry(db, p.data.id);
-    if (!updated) return reply.code(409).send({ error: "not_retryable" });
-    return toJobView(updated);
+    const result = await db.transaction(async (tx) => {
+      const r = await retry(
+        tx as unknown as Db,
+        job.id,
+        // These jobs have no subject. The limit is the one of POST /api/images/generate.
+        job.type === "images.generate" ? { maxActive: MAX_ACTIVE_GENERATIONS } : {},
+      );
+      if (r.ok) await recordJobEvent(tx, "job.retried", r.job, req);
+      return r;
+    });
+    if (result.ok) return toJobView(result.job);
+    if (result.reason === "already_running") {
+      return reply.code(409).send({
+        error: "already_running",
+        message: "The same task is already waiting or running. Wait for it to finish.",
+      });
+    }
+    if (result.reason === "too_many_active") {
+      return reply.code(429).send({
+        error: "too_many_generations",
+        limit: MAX_ACTIVE_GENERATIONS,
+        message: `${MAX_ACTIVE_GENERATIONS} images are already being generated. Wait for one to finish.`,
+      });
+    }
+    return reply.code(409).send({ error: "not_retryable" });
   });
 }

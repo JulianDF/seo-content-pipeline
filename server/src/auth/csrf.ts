@@ -4,7 +4,8 @@ import type { Config } from "../config.js";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Global CSRF defence for state-changing API calls: JSON (or multipart) content type only,
+ * Global CSRF defence for every state-changing request, whatever its path (the router decodes
+ * the path, so a check on the raw URL can be bypassed with "/%61pi/"): JSON (or multipart) content type only,
  * Origin must match the configured base URL when present, and Sec-Fetch-Site must be
  * same-origin or none when present. Combined with SameSite=Lax cookies.
  */
@@ -13,7 +14,6 @@ export function registerCsrfHook(app: FastifyInstance, config: Pick<Config, "bas
 
   app.addHook("onRequest", async (req, reply) => {
     if (SAFE_METHODS.has(req.method)) return;
-    if (!req.url.startsWith("/api/")) return;
 
     const type = (req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
     const typeOk = type === "application/json" || type === "multipart/form-data";

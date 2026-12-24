@@ -25,7 +25,8 @@ Long work runs as jobs, not inside web requests. A job is a row in the `jobs` ta
 - A handler reports named steps. Each step stores a JSON result (at most 256 KB), so the interface can show progress.
 - A failed job that may be retried waits 30 seconds, then 2 minutes, then 8 minutes, up to one hour, with some random jitter. It stops at its attempt limit (3 by default). A permanent error stops it at once.
 - Callers can pass `dedupe` to avoid queuing a second job of the same type and subject while one is queued or running.
-- Jobs can be cancelled and retried from the interface. On shutdown the worker aborts running jobs and gives them back to the queue.
+- Jobs can be cancelled and retried from the interface. An editor may do this only for job types that an editor can start (`EDITOR_JOB_TYPES` in `shared/src/auth.ts`), an admin for all. Both write an event (`job.cancel_requested`, `job.retried`). A retry is refused with `already_running` while another job of the same type and subject is queued or running, and image generation keeps its limit of 3 active jobs.
+- On shutdown the worker aborts running jobs and gives them back to the queue.
 - The scheduler (`server/src/scheduler/scheduler.ts`) checks every 30 seconds for due schedules and enqueues their jobs.
 
 ## Module system

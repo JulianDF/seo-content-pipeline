@@ -1,3 +1,5 @@
+import { segmenterFor } from "../../lib/html.js";
+
 /** URL helpers for the writer: comparing links and ranking site posts by shared words. */
 
 /** A comparable form of a URL: lower-case host without "www.", no fragment, no trailing slash. */
@@ -18,9 +20,9 @@ export function normalizeUrl(raw: string): string | null {
 export function wordSet(text: string, locale: string): Set<string> {
   let seg: Intl.Segmenter;
   try {
-    seg = new Intl.Segmenter(locale, { granularity: "word" });
+    seg = segmenterFor(locale);
   } catch {
-    seg = new Intl.Segmenter("en", { granularity: "word" });
+    seg = segmenterFor("en");
   }
   const out = new Set<string>();
   for (const s of seg.segment(text.toLocaleLowerCase(locale))) {

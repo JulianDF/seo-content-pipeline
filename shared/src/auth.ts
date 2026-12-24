@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { userRoleSchema } from "./roles.js";
+import { type UserRole, userRoleSchema } from "./roles.js";
 
 export const authUserSchema = z.object({
   id: z.string(),
@@ -7,6 +7,24 @@ export const authUserSchema = z.object({
   role: userRoleSchema,
 });
 export type AuthUserDto = z.infer<typeof authUserSchema>;
+
+/**
+ * The job types an editor may cancel and retry: those that a route open to editors starts.
+ * Every other type (scheduled, admin-only or unknown) needs an admin. Add a type here only when
+ * its start route uses `requireUser`.
+ */
+export const EDITOR_JOB_TYPES: readonly string[] = [
+  "article.write", // POST /api/ideas/:id/accept, /api/articles, /api/articles/:id/retry
+  "article.rewrite", // POST /api/articles/:id/rewrite
+  "wordpress.push", // POST /api/articles/:id/push
+  "ideas.generate", // POST /api/ideas/generate
+  "images.generate", // POST /api/images/generate
+  "images.catalogue", // POST /api/images, /api/images/:id/recatalogue
+];
+
+export function canControlJob(role: UserRole | undefined, jobType: string): boolean {
+  return role === "admin" || (role === "editor" && EDITOR_JOB_TYPES.includes(jobType));
+}
 
 /** Postgres text cannot hold NUL, so it is rejected at the edge. */
 const noNul = (v: string) => !v.includes("\u0000");

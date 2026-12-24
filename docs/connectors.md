@@ -108,7 +108,7 @@ Verification: the Anthropic adapter was exercised against the real API. The Open
 
 Direction: out. Notification emails to a list of recipients.
 
-Setup: Settings, Notifications, Email. Enter host, port, connection security (`starttls`, `tls` or `none`), the from address, the recipients and an optional login. Send the test message. Plain SMTP (`none`) is accepted only for localhost, unless you set `allow_private` to accept clear-text mail on a trusted private network.
+Setup: Settings, Notifications, Email. Enter host, port, connection security (`starttls`, `tls` or `none`), the from address, the recipients and an optional login. Send the test message. Plain SMTP (`none`) is accepted only for localhost, unless you set `allow_private` to accept clear-text mail on a trusted private network. The saved login is only reused for the same host, port and connection security. When one of them changes, enter the login again or remove it.
 
 Choose which notification kinds go to email, and whether email is sent at once or as an hourly digest. Defaults: draft ready, job failed, connection error and usage limit reached, sent at once. Delivery is tried up to 5 times with waits of 1, 5 and 30 minutes and 2 hours. A failing channel shows connection status `error`.
 

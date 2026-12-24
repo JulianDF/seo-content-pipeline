@@ -2,6 +2,7 @@ import type { LinkCheck } from "@scp/shared/articles";
 import * as cheerio from "cheerio";
 import { FetchError, type FetchOptions, fetchPublicUrl } from "../../lib/fetch.js";
 import { countWords, htmlToText } from "../../lib/html.js";
+import { isElement, parsePage, removeNodes } from "../../lib/html-parse.js";
 import { wordSet } from "./links.js";
 
 /** Page text, the existing post of a refresh, and link loading checks. */
@@ -10,11 +11,18 @@ const CHECK_CONCURRENCY = 3;
 
 export type FetchHooks = Pick<FetchOptions, "resolver" | "request">;
 
+const NOT_PAGE_TEXT = new Set(
+  "script,style,noscript,template,nav,header,footer,aside,form,svg,iframe".split(","),
+);
+
+/** Title and main text of a page. Both are "" for a page over the limits of `lib/html-parse.ts`. */
 export function pageText(html: string): { title: string; text: string } {
-  const $ = cheerio.load(html);
+  const doc = parsePage(html);
+  if (!doc) return { title: "", text: "" };
+  const $ = cheerio.load(doc);
   const title =
     $('meta[property="og:title"]').attr("content")?.trim() || $("title").first().text().trim();
-  $("script,style,noscript,template,nav,header,footer,aside,form,svg,iframe").remove();
+  removeNodes(doc, (n) => isElement(n) && NOT_PAGE_TEXT.has(n.name));
   const main = $("main").first().html() ?? $("article").first().html() ?? $("body").html() ?? "";
   return { title: title.replace(/\s+/g, " ").slice(0, 300), text: htmlToText(main) };
 }
@@ -64,6 +72,7 @@ const MAX_LINKS_CHECKED = 25;
 /** Characters of one cited page shown to the AI editor. */
 export const PAGE_EXCERPT_CHARS = 3000;
 const CHUNK_CHARS = 700;
+const CHUNKS = new RegExp(`[\\s\\S]{1,${CHUNK_CHARS}}(?:\\s|$)|\\S{${CHUNK_CHARS}}`, "g");
 
 export type LoadedPage = {
   url: string;
@@ -132,10 +141,7 @@ export function pageExcerpt(text: string, about: string, language: string): stri
   const want = wordSet(about, language);
   const chunks = text
     .split(/\n{2,}/)
-    .flatMap(
-      (p) =>
-        p.match(new RegExp(`[\\s\\S]{1,${CHUNK_CHARS}}(?:\\s|$)|\\S{${CHUNK_CHARS}}`, "g")) ?? [],
-    )
+    .flatMap((p) => p.match(CHUNKS) ?? [])
     .map((c) => c.trim());
   const ranked = chunks
     .map((c, i) => ({ i, score: [...wordSet(c, language)].filter((w) => want.has(w)).length }))

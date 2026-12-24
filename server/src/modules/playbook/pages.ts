@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import * as cheerio from "cheerio";
 import {
   ACCEPT_FEEDS,
   ACCEPT_HTML,
@@ -8,6 +7,14 @@ import {
   fetchPublicUrl,
 } from "../../lib/fetch.js";
 import { htmlToText } from "../../lib/html.js";
+import {
+  elementsNamed,
+  type HtmlElement,
+  isElement,
+  parseXml,
+  textOf,
+  walk,
+} from "../../lib/html-parse.js";
 import { pageText } from "../articles/sources.js";
 
 /**
@@ -151,31 +158,42 @@ export type FeedItem = {
   date: string | null;
 };
 
+/** The items of a feed. Null when it is not one, or over the limits of `lib/html-parse.ts`. */
 export function parseFeed(xml: string): FeedItem[] | null {
-  const $ = cheerio.load(xml, { xml: true });
-  if ($("rss, feed, rdf\\:RDF").length === 0) return null;
-  return $("item, entry")
-    .toArray()
-    .flatMap((el): FeedItem[] => {
-      const first = (sel: string) => $(el).children(sel).first().text().trim();
-      const link = $(el).children("link");
-      const alternate = link.filter((_, l) => ($(l).attr("rel") ?? "alternate") === "alternate");
-      const url = alternate.first().attr("href")?.trim() || first("link");
-      if (!/^https?:\/\//.test(url)) return [];
-      const time = Date.parse(first("pubDate") || first("published") || first("updated"));
-      return [
-        {
-          id: (first("guid") || first("id") || url).slice(0, 500),
-          title: collapse(htmlToText(first("title"))).slice(0, 300) || url,
-          url,
-          summary: collapse(htmlToText(first("description") || first("summary"))).slice(
-            0,
-            PAGE_LIMITS.feedSummaryChars,
-          ),
-          date: Number.isNaN(time) ? null : new Date(time).toISOString(),
-        },
-      ];
-    });
+  const doc = parseXml(xml);
+  if (!doc || elementsNamed(doc, ["rss", "feed", "rdf:RDF"]).length === 0) return null;
+  const items: HtmlElement[] = [];
+  walk(doc, (n) => {
+    if (!isElement(n) || (n.name !== "item" && n.name !== "entry")) return undefined;
+    items.push(n);
+    // No feed has items in items. Reading the outer text once for each inner one would be slow.
+    return false;
+  });
+  return items.flatMap((item): FeedItem[] => {
+    const children = item.children.filter(isElement);
+    const first = (name: string) => {
+      const el = children.find((c) => c.name === name);
+      return el ? textOf(el).trim() : "";
+    };
+    const alternate = children.find(
+      (c) => c.name === "link" && (c.attribs.rel ?? "alternate") === "alternate",
+    );
+    const url = alternate?.attribs.href?.trim() || first("link");
+    if (!/^https?:\/\//.test(url)) return [];
+    const time = Date.parse(first("pubDate") || first("published") || first("updated"));
+    return [
+      {
+        id: (first("guid") || first("id") || url).slice(0, 500),
+        title: collapse(htmlToText(first("title"))).slice(0, 300) || url,
+        url,
+        summary: collapse(htmlToText(first("description") || first("summary"))).slice(
+          0,
+          PAGE_LIMITS.feedSummaryChars,
+        ),
+        date: Number.isNaN(time) ? null : new Date(time).toISOString(),
+      },
+    ];
+  });
 }
 
 export async function loadFeed(url: string): Promise<Loaded<{ items: FeedItem[] }>> {

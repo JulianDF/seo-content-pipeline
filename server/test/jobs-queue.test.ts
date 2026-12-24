@@ -150,7 +150,7 @@ describe("fail and retry", () => {
 
   it("retry resets attempts and keeps step results, only for failed or cancelled jobs", async () => {
     const job = await make({ maxAttempts: 1 });
-    expect(await retry(t.db, job.id)).toBeNull();
+    expect(await retry(t.db, job.id)).toEqual({ ok: false, reason: "not_retryable" });
     await claimNext(t.db, "w");
     const steps = [
       { name: "a", status: "succeeded", started_at: null, finished_at: null, detail: 5 },
@@ -159,8 +159,8 @@ describe("fail and retry", () => {
     await fail(t.db, job.id, "w", { message: "x" }, { retryable: true });
     expect((await getJob(t.db, job.id))?.status).toBe("failed");
     const again = await retry(t.db, job.id);
-    expect(again).toMatchObject({ status: "queued", attempts: 0, error: null });
-    expect(again?.steps).toEqual(steps);
+    expect(again).toMatchObject({ ok: true, job: { status: "queued", attempts: 0, error: null } });
+    expect(again.ok && again.job.steps).toEqual(steps);
   });
 
   it("stores sanitized errors", () => {
