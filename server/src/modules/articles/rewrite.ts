@@ -3,7 +3,12 @@ import { z } from "zod";
 import { ideas, suggestions } from "../../db/schema.js";
 import { type JobContext, PermanentJobError } from "../../jobs/runner.js";
 import { recordEvent } from "../../lib/events.js";
-import { sanitizeArticleHtml, splitSections } from "../../lib/html.js";
+import {
+  imageSources,
+  keepKnownImages,
+  sanitizeArticleHtml,
+  splitSections,
+} from "../../lib/html.js";
 import { getSetting } from "../../settings/store.js";
 import { getActiveRules, renderRulesWithTier } from "../playbook/store.js";
 import { getSiteProfile, textDirection } from "../site/profile.js";
@@ -193,7 +198,7 @@ export async function runRewrite(
           );
         }
         // Links stay as written; the measurements report any that are not verified.
-        const html = sanitizeArticleHtml(parsed.html);
+        const html = keepKnownImages(sanitizeArticleHtml(parsed.html), imageSources(base.html));
         if (html.trim() === "" || same(html, section.html)) return { suggestion_id: null };
         const instruction = t.asks.map((a) => a.instruction).join(" / ");
         // Idempotent per (job, section): a repeated step after a crash adds nothing.

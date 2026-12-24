@@ -16,6 +16,8 @@ import { embeddingsAvailable, nearest } from "../../lib/embeddings.js";
 import { recordEvent } from "../../lib/events.js";
 import {
   extractLinks,
+  imageSources,
+  keepKnownImages,
   sanitizeArticleHtml,
   slugifyHeading,
   splitSections,
@@ -89,7 +91,7 @@ import {
   wordCountOf,
 } from "./service.js";
 import {
-  existingPostText,
+  existingPostHtml,
   type FetchHooks,
   loadPages,
   pageExcerpt,
@@ -323,7 +325,7 @@ function escapeHtml(s: string): string {
   return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-/** WordPress posts are synced as plain text, so the imported version is paragraphs. */
+/** For a post whose HTML is not stored (none was usable, or it is very large): paragraphs. */
 function textToHtml(text: string): string {
   return text
     .split(/\n{2,}/)
@@ -332,6 +334,14 @@ function textToHtml(text: string): string {
     .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>")}</p>`)
     .join("");
 }
+
+type Post = typeof wpPosts.$inferSelect;
+
+const postHtml = (post: Post): string =>
+  sanitizeArticleHtml(post.contentHtml ?? textToHtml(post.contentText));
+
+/** The images of the existing post, which the models may keep. */
+const postImages = (post: Post | null): Set<string> => imageSources(post?.contentHtml ?? "");
 
 async function existingPostOf(env: Env, article: ArticleRow) {
   if (article.kind !== "refresh") return null;
@@ -355,14 +365,11 @@ async function existingPostOf(env: Env, article: ArticleRow) {
   return post;
 }
 
-function existingPostInput(
-  post: NonNullable<Awaited<ReturnType<typeof existingPostOf>>>,
-  article: ArticleRow,
-): ExistingPost {
+function existingPostInput(post: Post, article: ArticleRow): ExistingPost {
   return {
     title: post.title,
     url: post.url,
-    text: existingPostText(post.contentText, article.language),
+    ...existingPostHtml(withoutAppRel(postHtml(post)), article.language),
   };
 }
 
@@ -495,7 +502,7 @@ async function writeStage(env: Env) {
     await addVersion(env.ctx.db, {
       siteId: env.siteId,
       articleId: article.id,
-      html: sanitizeArticleHtml(post.contentHtml ?? textToHtml(post.contentText)),
+      html: postHtml(post),
       source: "import",
       note: `Imported from the published post ${post.url}`,
     });
@@ -521,7 +528,7 @@ async function writeStage(env: Env) {
     granted,
   );
   const out = res.object;
-  const body = sanitizeArticleHtml(cleanModelHtml(out.html));
+  const body = keepKnownImages(sanitizeArticleHtml(cleanModelHtml(out.html)), postImages(post));
   const words = wordCountOf(body, article.language);
   // Broken output (a refusal in prose, a stub), not an editorial choice. Nothing is stored.
   if (words < Math.max(100, Math.round(expected * MIN_DRAFT_SHARE))) {
@@ -665,8 +672,10 @@ async function seoStage(env: Env) {
   if (seo.answered) return { version_id: draft.id, requests: seo.requests.length };
 
   let out: RevisionOutput;
+  let images: Set<string>;
   try {
     const post = await existingPostOf(env, article);
+    images = postImages(post);
     const writer: WriterPromptInput = {
       article: brief,
       existingPost: post && existingPostInput(post, article),
@@ -692,6 +701,7 @@ async function seoStage(env: Env) {
     meta: metaOf(article),
     language: article.language,
     fixedSlug: article.kind === "refresh",
+    images,
   });
   report.seo = revised.seo;
   report.rule_assessment = settleRules(report.rule_assessment, revised.seo);
@@ -814,11 +824,11 @@ async function callEditor(
   env: Env,
   article: ArticleRow,
   html: string,
+  post: Post | null,
   report: EditorialReport,
   pages: Awaited<ReturnType<typeof loadPages>>,
   searches: number,
 ) {
-  const post = await existingPostOf(env, article);
   const body = withoutSourcesList(html, sourcesHeadingOf(article));
   // The measurements read the link checks from the article's report, which is not stored yet.
   const measured = await measureStoredArticle(env.ctx, env.siteId, {
@@ -904,9 +914,14 @@ async function editStage(env: Env) {
     ? Math.max(0, Math.min(EDITOR_SEARCHES, cap - report.searches.writer - report.searches.seo))
     : 0;
   let res: Awaited<ReturnType<typeof callEditor>> | null = null;
+  let images: Set<string> | undefined;
   if (await roleUsable(env.ctx, env.siteId, "editor")) {
     try {
-      res = await guarded(() => callEditor(env, article, draft.html, report, pages, searches));
+      const post = await existingPostOf(env, article);
+      images = postImages(post);
+      res = await guarded(() =>
+        callEditor(env, article, draft.html, post, report, pages, searches),
+      );
     } catch (err) {
       // A cancel, a shutdown or an error with attempts left goes to the job as usual.
       if (env.job.signal.aborted || !isFinalFailure(env.job as JobContext<unknown>, err)) throw err;
@@ -927,6 +942,7 @@ async function editStage(env: Env) {
       meta: metaOf(article),
       language: article.language,
       fixedSlug: article.kind === "refresh",
+      images,
     },
     mayEdit,
   );

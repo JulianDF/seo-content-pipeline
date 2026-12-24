@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { type PushState, pushStateSchema } from "@scp/shared/wordpress";
 import * as cheerio from "cheerio";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -7,6 +7,7 @@ import {
   type WordPressClient,
   WordPressError,
   type WpMedia,
+  type WpPost,
 } from "../../connectors/wordpress/client.js";
 import { getSeoAdapter, type SeoWriteResult } from "../../connectors/wordpress/seo.js";
 import type { Db } from "../../db/client.js";
@@ -44,6 +45,9 @@ type Approved = z.infer<typeof approvedSchema>;
 export const pushPayloadSchema = approvedSchema.partial().extend({ articleId: z.uuid() });
 type PushPayload = z.infer<typeof pushPayloadSchema>;
 
+const EDITED_DRAFT_WARNING =
+  "The earlier draft was edited in WordPress, so it was left as it is and a new draft was created.";
+
 type ArticleRow = typeof articles.$inferSelect;
 type ImageRow = typeof images.$inferSelect;
 type UploadedImage = { mediaId: number; url: string };
@@ -78,6 +82,36 @@ export function replaceImageSources(html: string, byFile: Map<string, string>): 
 export function pushMarker(token: string): string {
   return `scp-push-${token}`;
 }
+
+const newToken = () => randomBytes(12).toString("hex");
+
+/**
+ * A hash of what a person can edit in a draft, from the raw values WordPress returned. The
+ * modified time and the meta fields are left out: the SEO step and plugins change those.
+ */
+function fingerprint(p: WpPost): string | undefined {
+  if (!p.raw) return undefined;
+  const sorted = (ids: number[]) => [...ids].sort((a, b) => a - b);
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        p.title,
+        p.content,
+        p.excerpt,
+        p.slug,
+        sorted(p.categories),
+        sorted(p.tags),
+        p.featuredMedia,
+      ]),
+    )
+    .digest("hex");
+}
+
+/** WordPress stores `&` as `&amp;` for accounts without the unfiltered_html capability. */
+const textHash = (title: string, content: string): string =>
+  createHash("sha256")
+    .update(JSON.stringify([title, content]).replaceAll("&amp;", "&"))
+    .digest("hex");
 
 /** Client errors that a retry cannot fix are permanent. The rest are retried by the queue. */
 function toJobError(err: unknown): never {
@@ -122,14 +156,22 @@ async function ensureUploaded(
   const slug = `${slugPart(img.altText || img.description)}-${img.sha256.slice(0, 12)}`;
   // A crash after the upload and before the id was saved leaves a file with this slug.
   let media: WpMedia | null = await client.findMediaBySlug(slug);
-  if (!media) {
+  const texts = { altText: img.altText, title: img.description.slice(0, 150) };
+  if (media) {
+    // The upload and its texts are two requests, so the texts can be missing.
+    if (
+      (texts.altText && media.altText !== texts.altText) ||
+      (texts.title && media.title !== texts.title)
+    ) {
+      media = await client.updateMedia(media.id, texts);
+    }
+  } else {
     const bytes = await readMedia(ctx.config.mediaDir, img.storagePath);
     media = await client.uploadMedia({
       bytes,
       filename: `${slug}.${ext}`,
       mediaType: img.mediaType,
-      altText: img.altText,
-      title: img.description.slice(0, 150) || undefined,
+      ...texts,
     });
   }
   if (!media.sourceUrl) {
@@ -302,7 +344,7 @@ export async function runPush(
         .limit(1);
   if (!version) throw new PermanentJobError("The article has no text yet.", "no_version");
 
-  let refreshTarget: { wpId: number; title: string; url: string | null } | null = null;
+  let refreshTarget: { wpId: number; title: string; url: string; slug: string } | null = null;
   if (article.kind === "refresh") {
     const [target] = article.refreshPostId
       ? await db
@@ -313,14 +355,14 @@ export async function runPush(
       : [];
     if (!target)
       throw new PermanentJobError("The post to refresh is not known.", "refresh_target_missing");
-    refreshTarget = { wpId: target.wpId, title: target.title, url: target.url };
+    refreshTarget = { wpId: target.wpId, title: target.title, url: target.url, slug: target.slug };
   }
 
   // 1. Write the intent BEFORE any WordPress call.
   let state: PushState =
     !previous || previous.phase === "finalized"
       ? {
-          token: randomBytes(12).toString("hex"),
+          token: newToken(),
           phase: "intent",
           mode: refreshTarget ? "refresh" : "create",
           version_id: version.id,
@@ -328,7 +370,6 @@ export async function runPush(
         }
       : { ...previous, version_id: version.id };
   await saveState(db, article.id, siteId, state);
-  const marker = pushMarker(state.token);
   const warnings: string[] = [];
 
   // 2. Images first. If one fails, no post exists yet.
@@ -385,7 +426,7 @@ export async function runPush(
     sanitizeArticleHtml(version.html),
     new Map(Object.entries(uploaded.byFile).map(([f, u]) => [f, u.url])),
   );
-  const content = `${html}\n<!-- ${marker} -->`;
+  const contentFor = (token: string) => `${html}\n<!-- ${pushMarker(token)} -->`;
 
   const attrs = article.attributes;
   const categories = await resolveTerms(
@@ -417,9 +458,17 @@ export async function runPush(
     .step("post", async () => {
       if (state.mode === "refresh" && refreshTarget) {
         try {
+          // The id must still be the post that was synced, or the text lands on another post.
+          const live = await client.getPost(refreshTarget.wpId, "view");
+          if (live?.slug !== refreshTarget.slug) {
+            throw new PermanentJobError(
+              "The post to refresh is missing in WordPress or has another address than at the last sync. Sync WordPress and try again.",
+              "refresh_target_changed",
+            );
+          }
           await client.saveAutosave(refreshTarget.wpId, {
             title: article.title,
-            content,
+            content: contentFor(state.token),
             excerpt: article.excerpt,
           });
           return {
@@ -446,7 +495,7 @@ export async function runPush(
           : article.title;
       const fields = {
         title,
-        content,
+        content: contentFor(state.token),
         excerpt: article.excerpt,
         ...(article.slug ? { slug: article.slug } : {}),
         ...(categories ? { categories } : {}),
@@ -454,16 +503,43 @@ export async function runPush(
         ...(uploaded.featuredMediaId ? { featuredMedia: uploaded.featuredMediaId } : {}),
       };
       // Look for a post from an earlier attempt: by the saved id first, then by the marker.
-      let existing = state.wp_post_id ? await client.getPost(state.wp_post_id) : null;
-      if (!existing?.content.includes(marker)) {
-        existing = (await client.findPostsByMarker(marker))[0] ?? null;
+      const saved = state.wp_post_id ? await client.getPost(state.wp_post_id) : null;
+      const marker = pushMarker(state.token);
+      let existing =
+        saved && (state.fingerprint !== undefined || saved.content.includes(marker))
+          ? saved
+          : ((await client.findPostsByMarker(marker))[0] ?? null);
+      const isDraft = existing?.status === "draft" || existing?.status === "auto-draft";
+      // The fingerprint belongs to the saved id, not to a post found by its marker.
+      if (existing && existing === saved && isDraft && state.fingerprint !== undefined) {
+        // An update whose answer was lost changed the draft too: that text is ours. When WordPress
+        // stored it differently we cannot tell, and an extra draft is better than a lost edit.
+        const edited =
+          fingerprint(existing) !== state.fingerprint &&
+          textHash(existing.title, existing.content) !== state.sent;
+        if (edited) {
+          // A new marker, saved before the new draft is created, so a retry finds that draft and
+          // not the edited one. The warning is kept in the state for the same reason.
+          const { wp_post_id: _id, fingerprint: _print, sent: _sent, ...fresh } = state;
+          state = {
+            ...fresh,
+            token: newToken(),
+            phase: "intent",
+            warnings: [...new Set([...(state.warnings ?? []), EDITED_DRAFT_WARNING])],
+          };
+          fields.content = contentFor(state.token);
+          existing = null;
+        } else {
+          state = { ...state, sent: textHash(title, fields.content) };
+        }
+        await saveState(db, article.id, siteId, state);
       }
       let post: Awaited<ReturnType<WordPressClient["createDraft"]>>;
       let untouchedStatus: string | null = null;
       if (existing) {
         // Only a post that is still a draft is updated. Anything else (published, scheduled,
         // private, pending) was moved on by a person: leave it and its SEO fields alone.
-        if (existing.status === "draft" || existing.status === "auto-draft") {
+        if (isDraft) {
           post = await client.updatePost(existing.id, fields);
         } else {
           post = existing;
@@ -475,7 +551,13 @@ export async function runPush(
       } else {
         post = await client.createDraft(fields);
       }
-      state = { ...state, phase: "created", wp_post_id: post.id };
+      state = {
+        ...state,
+        phase: "created",
+        wp_post_id: post.id,
+        sent: undefined,
+        ...(untouchedStatus ? {} : { fingerprint: fingerprint(post) }),
+      };
       await saveState(db, article.id, siteId, state);
       return {
         postId: post.id,
@@ -520,6 +602,8 @@ export async function runPush(
   if (target.mode === "refresh") {
     warnings.push("Featured image, categories and tags are not changed by a refresh.");
   }
+
+  warnings.unshift(...(state.warnings ?? []));
 
   // 5. Finish. Every article_versions row stays.
   const finished: PushState = {

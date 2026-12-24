@@ -222,7 +222,7 @@ describe("prompts wrap text from outside", () => {
   it("wraps site pages and the existing post's address and title", () => {
     const draft = draftUserPrompt({
       article,
-      existingPost: { title: evil, url: "https://example.com/old", text: "old text" },
+      existingPost: { title: evil, url: "https://example.com/old", html: "old text", cut: false },
       sitePages: [{ url: "https://example.com/p", title: evil }],
       exemplars: [],
     });

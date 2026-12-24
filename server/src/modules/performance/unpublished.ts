@@ -1,5 +1,5 @@
 import type { UnpublishedArticles, UnpublishedState } from "@scp/shared/performance";
-import { and, desc, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { articles, wpPosts } from "../../db/schema.js";
 
@@ -36,6 +36,8 @@ export async function getUnpublishedArticles(
       and(
         eq(articles.siteId, siteId),
         eq(articles.status, "pushed"),
+        // Pushed to a site that is no longer connected: nothing is known about it.
+        isNotNull(articles.wpPostId),
         or(
           isNull(wpPosts.id),
           ne(wpPosts.status, "publish"),

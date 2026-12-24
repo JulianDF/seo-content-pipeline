@@ -25,6 +25,7 @@ export function BeforePush({
   onShowImages: () => void;
 }) {
   const alt = points?.images_without_alt;
+  const live = points?.live_post;
   const toImages = (
     <button type="button" className={s.inlineButton} onClick={onShowImages}>
       {t("draft.before.altFix")}
@@ -63,6 +64,29 @@ export function BeforePush({
             </li>
           )}
           {alt.text > 0 && <li>{t("draft.before.altText", { count: alt.text })}</li>}
+          {points.refresh && !live && <li>{t("draft.before.notCompared")}</li>}
+          {live?.modified && <li>{t("draft.before.liveModified")}</li>}
+          {live && live.lost_images > 0 && (
+            <li>
+              {live.lost_images === 1
+                ? t("draft.before.lostImagesOne")
+                : t("draft.before.lostImages", { count: live.lost_images })}
+            </li>
+          )}
+          {live && live.lost_embeds > 0 && (
+            <li>
+              {live.lost_embeds === 1
+                ? t("draft.before.lostEmbedsOne")
+                : t("draft.before.lostEmbeds", { count: live.lost_embeds })}
+            </li>
+          )}
+          {live && live.lost_links > 0 && (
+            <li>
+              {live.lost_links === 1
+                ? t("draft.before.lostLinksOne")
+                : t("draft.before.lostLinks", { count: live.lost_links })}
+            </li>
+          )}
           {points.refresh && <li>{t("draft.before.refresh")}</li>}
         </ul>
       )}

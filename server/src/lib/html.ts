@@ -111,6 +111,52 @@ export function sanitizeArticleHtml(html: string): string {
   return $.html();
 }
 
+/**
+ * HTML with relative link and image addresses resolved against the page they were on. Run it
+ * before `sanitizeArticleHtml`, which removes relative ones. Anchors on the same page (`#x`) are
+ * left as they are, so the sanitizer drops them: heading ids are not kept.
+ */
+export function resolveRelativeUrls(html: string, pageUrl: string): string {
+  const $ = cheerio.load(html, null, false);
+  for (const [selector, name] of [
+    ["a[href]", "href"],
+    ["img[src]", "src"],
+  ] as const) {
+    $(selector).each((_, el) => {
+      const value = ($(el).attr(name) ?? "").trim();
+      const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(compactUrl(value));
+      if (value === "" || value.startsWith("#") || hasScheme) return;
+      if (URL.canParse(value, pageUrl)) $(el).attr(name, new URL(value, pageUrl).href);
+    });
+  }
+  return $.html();
+}
+
+/** The `src` of every image in the HTML. */
+export function imageSources(html: string): Set<string> {
+  return new Set(extractImages(html).map((i) => i.src));
+}
+
+/**
+ * Model output without the images it made up: an img stays only when its `src` is in `known`.
+ * A figure, link or paragraph that held nothing else goes with it.
+ */
+export function keepKnownImages(html: string, known: ReadonlySet<string>): string {
+  const $ = cheerio.load(html, null, false);
+  const invented = $("img").filter((_, el) => !known.has($(el).attr("src") ?? ""));
+  if (invented.length === 0) return html;
+  invented.each((_, el) => {
+    const parents = $(el).parents("a,p,figure");
+    $(el).remove();
+    parents.each((_, parent) => {
+      const rest = $(parent).clone();
+      if (parent.tagName === "figure") rest.find("figcaption").remove();
+      if (rest.text().trim() === "" && rest.find("img").length === 0) $(parent).remove();
+    });
+  });
+  return $.html();
+}
+
 const BLOCK_SELECTOR =
   "p,h1,h2,h3,h4,h5,h6,li,tr,blockquote,pre,figure,figcaption,table,ul,ol,div,section,article,hr,caption";
 

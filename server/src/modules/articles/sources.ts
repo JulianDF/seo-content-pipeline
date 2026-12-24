@@ -1,7 +1,7 @@
 import type { LinkCheck } from "@scp/shared/articles";
 import * as cheerio from "cheerio";
 import { FetchError, type FetchOptions, fetchPublicUrl } from "../../lib/fetch.js";
-import { htmlToText } from "../../lib/html.js";
+import { countWords, htmlToText } from "../../lib/html.js";
 import { wordSet } from "./links.js";
 
 /** Page text, the existing post of a refresh, and link loading checks. */
@@ -40,22 +40,21 @@ export async function mapLimited<T, R>(
 
 // ---- the existing post of a refresh ----
 
-/** Words of the existing post sent to the writer and the editor. */
-export const EXISTING_POST_WORDS = 2500;
+/** Words of the existing post sent to the writer and the editor. Normal posts are complete. */
+export const EXISTING_POST_WORDS = 12_000;
 
-function firstWords(text: string, n: number, language: string): string {
-  let count = 0;
-  for (const part of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
-    if (!part.isWordLike) continue;
-    count += 1;
-    if (count > n) return `${text.slice(0, part.index).trimEnd()} ...`;
+/** The existing post for the models: whole, or cut after the last top-level block that fits. */
+export function existingPostHtml(html: string, language: string): { html: string; cut: boolean } {
+  const $ = cheerio.load(html, null, false);
+  let words = 0;
+  let kept = "";
+  for (const node of $.root().contents().toArray()) {
+    const block = $.html(node);
+    words += countWords(htmlToText(block), language);
+    if (kept.trim() !== "" && words > EXISTING_POST_WORDS) return { html: kept, cut: true };
+    kept += block;
   }
-  return text;
-}
-
-/** The existing post cut to a word budget, for the writer and the editor. */
-export function existingPostText(text: string, language: string): string {
-  return firstWords(text, EXISTING_POST_WORDS, language);
+  return { html, cut: false };
 }
 
 // ---- links in the text ----

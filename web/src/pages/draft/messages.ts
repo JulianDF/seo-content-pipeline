@@ -595,6 +595,16 @@ export const draftMessages = {
   "draft.before.altFix": "Add it in the Images tab",
   "draft.before.altText":
     "Images in the text without alt text: {count}. Select the image in the text, then use the image button in the toolbar.",
+  "draft.before.notCompared": "The live post could not be compared with this version.",
+  "draft.before.liveModified": "The live post was changed after this refresh was started.",
+  "draft.before.lostImages": "The live post has {count} images that this version does not have.",
+  "draft.before.lostImagesOne": "The live post has 1 image that this version does not have.",
+  "draft.before.lostEmbeds":
+    "The live post has {count} embeds, such as videos or forms, that this version does not have.",
+  "draft.before.lostEmbedsOne":
+    "The live post has 1 embed, such as a video or a form, that this version does not have.",
+  "draft.before.lostLinks": "The live post has {count} links that this version does not have.",
+  "draft.before.lostLinksOne": "The live post has 1 link that this version does not have.",
   "draft.before.refresh":
     'This updates a published post: show a new "updated" date only if the change is substantial, and redirect the old address if you move the post.',
   "draft.push.progressTitle": "Pushing the draft",

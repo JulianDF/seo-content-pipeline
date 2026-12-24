@@ -177,6 +177,7 @@ async function server(input: string, init?: RequestInit): Promise<Response> {
     return answer({
       images_without_alt: { featured: false, sections: 0, text: 0 },
       refresh: false,
+      live_post: null,
     });
   if (action === "push") {
     push = { id: "push1", status: "running", error: null };
