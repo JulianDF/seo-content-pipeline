@@ -1,4 +1,4 @@
-This is the research draft behind the playbook. The seed file `server/src/seed/seo-playbook.json` is a condensed version of it and is the source of truth. This page is not read by the code.
+**Superseded:** this research draft is kept for reference and is not read by the code; the current source is [`server/src/seed/seo-playbook.json`](../server/src/seed/seo-playbook.json), a condensed version of it.
 
 # SEO and GEO playbook (draft)
 
