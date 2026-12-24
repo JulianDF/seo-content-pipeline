@@ -599,6 +599,8 @@ export const draftMessages = {
   "draft.before.liveModified": "The live post was changed after this refresh was started.",
   "draft.before.lostImages": "The live post has {count} images that this version does not have.",
   "draft.before.lostImagesOne": "The live post has 1 image that this version does not have.",
+  "draft.before.lostNote":
+    "Some of these may be added by your theme or plugins. Those come back by themselves.",
   "draft.before.lostEmbeds":
     "The live post has {count} embeds, such as videos or forms, that this version does not have.",
   "draft.before.lostEmbedsOne":
@@ -629,7 +631,7 @@ export const draftMessages = {
   "draft.models.open": "Open Settings, Models and keys",
 
   "draft.details.savedNote":
-    "Saved with the text. Changing the keyword, slug or SEO fields makes the measurements out of date.",
+    "Saved with the text. Changing the keyword, slug, SEO fields or target length makes the measurements out of date.",
   "draft.details.lockedNote": "These can only be changed while the draft is ready for review.",
   "draft.details.keywordHelp": "The phrase this article should rank for.",
   "draft.details.secondary": "Secondary keywords",

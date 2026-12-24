@@ -87,6 +87,9 @@ export function BeforePush({
                 : t("draft.before.lostLinks", { count: live.lost_links })}
             </li>
           )}
+          {live && live.lost_images + live.lost_embeds + live.lost_links > 0 && (
+            <li>{t("draft.before.lostNote")}</li>
+          )}
           {points.refresh && <li>{t("draft.before.refresh")}</li>}
         </ul>
       )}

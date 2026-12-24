@@ -147,6 +147,7 @@ async function ensureUploaded(
   ctx: AppContext,
   client: WordPressClient,
   img: ImageRow,
+  warnings: string[],
 ): Promise<UploadedImage> {
   if (img.wpMediaId) {
     const existing = await client.getMedia(img.wpMediaId);
@@ -163,7 +164,15 @@ async function ensureUploaded(
       (texts.altText && media.altText !== texts.altText) ||
       (texts.title && media.title !== texts.title)
     ) {
-      media = await client.updateMedia(media.id, texts);
+      try {
+        media = await client.updateMedia(media.id, texts);
+      } catch (err) {
+        // An Author may use a file another account uploaded, but not change it.
+        if (!(err instanceof WordPressError && err.code === "forbidden")) throw err;
+        warnings.push(
+          "An image was already in WordPress, and the connected account may not change its title and alt text there. The alt text in the article is not affected.",
+        );
+      }
     }
   } else {
     const bytes = await readMedia(ctx.config.mediaDir, img.storagePath);
@@ -403,7 +412,7 @@ export async function runPush(
     for (const [file, img] of wanted) {
       job.signal.throwIfAborted();
       try {
-        byFile[file] = await ensureUploaded(ctx, client, img);
+        byFile[file] = await ensureUploaded(ctx, client, img, warnings);
       } catch (err) {
         if (err instanceof WordPressError) {
           const msg = `Image upload failed (${img.altText || file}): ${err.message}`;

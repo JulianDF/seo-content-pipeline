@@ -88,6 +88,17 @@ const jobView = (j: Job, type = "wordpress.push") => ({
   run_after: T0,
 });
 
+const none = { total: 0, links: [] };
+const MEASURED = {
+  ...{ revision: 1, version_id: "v", computed_at: T0, language: "en", words: 3, slug: "s" },
+  ...{ target_words: null, requested_words: null, title_chars: 1, meta_title_chars: 0 },
+  ...{ meta_description_chars: 0, excerpt_chars: 0, slug_words: 1, headings: [], h1_in_body: 0 },
+  ...{ paragraphs: 1, longest_paragraph_words: 3, keyword: null, internal_links: none },
+  ...{ external_links: { ...none, by_host: [] }, requested_links: [], unverified_links: [] },
+  ...{ planned_headings_missing: [], images: { total: 0, missing_alt: [] } },
+};
+let measured: typeof MEASURED | null = null;
+
 const detail = (a: Stored) => ({
   article: {
     id: a.id,
@@ -117,7 +128,7 @@ const detail = (a: Stored) => ({
   sections: [],
   plan: null,
   editorial_report: null,
-  measurements: null,
+  measurements: measured,
   comments: [],
   suggestions: [],
   images: { featured: null, inline: [] },
@@ -500,6 +511,13 @@ describe("a push to WordPress", () => {
     expect(editor().editable).toBe(true);
     expect(host.textContent).toContain("The push to WordPress did not finish");
     expect(host.textContent).toContain("The article changed during the push.");
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Dismiss"]')?.click());
+    expect(host.textContent).not.toContain("did not finish");
+    await act(async () => root?.unmount());
+    host.remove();
+    await open("/drafts/a");
+    expect(host.textContent).toContain("Text of a.");
+    expect(host.textContent).not.toContain("did not finish");
   });
 
   it("started elsewhere: the refused edit is kept and saved after the push", async () => {
@@ -550,6 +568,21 @@ describe("a conflict", () => {
     expect(findButton("Keep mine")).toBeUndefined();
     expect(a).toMatchObject({ html: "<p>Theirs.</p>", tags: ["mine"] });
     expect(editorText()).toBe("Theirs.");
+  });
+
+  it.each([
+    ["tags", { tags: ["mine"] }, false],
+    ["the meta description", { meta_description: "Mine" }, true],
+  ])("changing %s outdates the measurements: %s", async (_name, change, stale) => {
+    measured = MEASURED;
+    storeCopy("a", change);
+    const a = add("a");
+    await open("/drafts/a");
+    await press("Restore my changes");
+    await saved();
+    measured = null;
+    expect(a.revision).toBe(2);
+    expect(host.textContent?.includes("Measurements are out of date")).toBe(stale);
   });
 
   it("saves typed text without asking when they changed only the tags", async () => {

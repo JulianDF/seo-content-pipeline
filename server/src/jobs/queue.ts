@@ -385,6 +385,8 @@ export async function retry(
         cancelRequested: false,
         error: null,
         currentStep: null,
+        // Set again when it is claimed: a job cancelled before that did not run.
+        startedAt: null,
         runAfter: opts.now ?? sql`clock_timestamp()`,
         finishedAt: null,
         lockedBy: null,
