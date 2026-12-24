@@ -173,6 +173,11 @@ export const messages = {
   "apiError.not_found": "That item no longer exists.",
   "apiError.invalid_request": "The request was not accepted. Check the form and try again.",
   "apiError.conflict": "Someone else changed this. Reload to see the latest version.",
+  "apiError.push_running":
+    "This article is being pushed to WordPress. Try again when the push has ended.",
+  "apiError.has_edits":
+    "Someone edited this article. To replace those edits, open the draft and choose Try again there.",
+  "apiError.already_decided": "Someone else already decided this suggestion.",
   "apiError.too_many_attempts": "Too many attempts. Wait a few minutes, then try again.",
   "apiError.server_error": "The server had a problem. Try again in a moment.",
   "apiError.generic": "Something went wrong ({code}).",

@@ -6,14 +6,13 @@ You need Node 22 or later, and Docker for the Postgres that the tests use.
 
 ```
 npm install
-export POSTGRES_PASSWORD=scp
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+docker compose -f docker-compose.test.yml up -d --wait
 ```
 
-The dev database listens on `127.0.0.1:54329`. Stop and remove it when you are done:
+The test database is separate from an installed app and listens on `127.0.0.1:54330`. Stop and remove it when you are done:
 
 ```
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
+docker compose -f docker-compose.test.yml down -v
 ```
 
 ## Checks to run before you open a pull request
@@ -22,7 +21,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
 npm run lint
 npm run typecheck
 npm run build
-TEST_DATABASE_URL=postgres://scp:scp@127.0.0.1:54329/postgres npm test
+TEST_DATABASE_URL=postgres://scp:scp@127.0.0.1:54330/postgres npm test
 ```
 
 `npm run format` fixes formatting with Biome. If you change `server/src/db/schema.ts`, run `npm run db:generate` and commit the new migration file. If you change colours in the web app, run `node web/scripts/contrast.mjs`.

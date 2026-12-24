@@ -12,6 +12,11 @@ export type AutosaveOptions<T> = {
   delay?: number;
   /** Turn saving off, for example until the document has loaded. Default true. */
   enabled?: boolean;
+  /**
+   * Send nothing for now, but keep the changes: they stay dirty and are saved once this is false
+   * again. `flush` resolves false while there are changes. Default false.
+   */
+  hold?: boolean;
   /** Default: strict equality, or JSON equality for objects. */
   isEqual?: (a: T, b: T) => boolean;
 };
@@ -54,6 +59,7 @@ export function useAutosave<T>({
   save,
   delay = 1200,
   enabled = true,
+  hold = false,
   isEqual = defaultEqual,
 }: AutosaveOptions<T>): Autosave {
   const [state, setState] = useState<AutosaveState>("idle");
@@ -70,16 +76,28 @@ export function useAutosave<T>({
   saveRef.current = save;
   equalRef.current = isEqual;
   latest.current = value;
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const run = useCallback(async (): Promise<boolean> => {
     clearTimeout(timer.current);
-    if (inFlight.current) {
-      await inFlight.current;
-    }
+    // Two callers may wait for the same save; only one of them may start the next.
+    while (inFlight.current) await inFlight.current;
     const snapshot = latest.current;
     if (equalRef.current(snapshot, saved.current)) {
       setState((s) => (s === "dirty" || s === "error" ? "saved" : s));
       return true;
+    }
+    if (holdRef.current) {
+      setState("dirty");
+      return false;
     }
     setState("saving");
     const p = (async () => {
@@ -97,7 +115,9 @@ export function useAutosave<T>({
         setState("error");
         const wait = RETRY_DELAYS[attempts.current];
         attempts.current += 1;
-        if (wait !== undefined) timer.current = setTimeout(() => void run(), wait);
+        // No retries behind the back of a page that was closed.
+        if (wait !== undefined && mounted.current)
+          timer.current = setTimeout(() => void run(), wait);
         return false;
       } finally {
         inFlight.current = null;
@@ -120,8 +140,9 @@ export function useAutosave<T>({
     attempts.current = 0;
     setState((s) => (s === "saving" ? s : "dirty"));
     clearTimeout(timer.current);
+    if (hold) return;
     timer.current = setTimeout(() => void run(), delay);
-  }, [value, enabled, delay, run]);
+  }, [value, enabled, hold, delay, run]);
 
   // Flush when the user switches window or tab.
   useEffect(() => {

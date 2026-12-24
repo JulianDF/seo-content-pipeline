@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type PushState, pushStateSchema } from "@scp/shared/wordpress";
 import * as cheerio from "cheerio";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   type WordPressClient,
@@ -10,18 +10,38 @@ import {
 } from "../../connectors/wordpress/client.js";
 import { getSeoAdapter, type SeoWriteResult } from "../../connectors/wordpress/seo.js";
 import type { Db } from "../../db/client.js";
-import { articleImages, articles, articleVersions, images, wpPosts } from "../../db/schema.js";
+import {
+  articleImages,
+  articles,
+  articleVersions,
+  images,
+  jobs,
+  wpPosts,
+} from "../../db/schema.js";
 import type { JobContext } from "../../jobs/runner.js";
 import { PermanentJobError } from "../../jobs/runner.js";
 import { recordEvent } from "../../lib/events.js";
 import { sanitizeArticleHtml } from "../../lib/html.js";
 import { readMedia } from "../../lib/media.js";
+import { lockArticle, PUSH_JOB, type Tx } from "../articles/edit-lock.js";
 import { getSiteProfile } from "../site/profile.js";
 import type { AppContext } from "../types.js";
 import { getWordPressClient } from "./service.js";
 
-export const PUSH_JOB = "wordpress.push";
-export const pushPayloadSchema = z.object({ articleId: z.uuid() });
+export { PUSH_JOB };
+
+/**
+ * What the person approved when they clicked push. Jobs queued before an upgrade have none of it;
+ * they pin what they read at the start of their first run.
+ */
+const approvedSchema = z.object({
+  revision: z.number().int().min(0),
+  versionId: z.uuid().nullable(),
+  /** Image slots do not move the revision, so the featured image is compared by itself. */
+  featuredImageId: z.uuid().nullable(),
+});
+type Approved = z.infer<typeof approvedSchema>;
+export const pushPayloadSchema = approvedSchema.partial().extend({ articleId: z.uuid() });
 type PushPayload = z.infer<typeof pushPayloadSchema>;
 
 type ArticleRow = typeof articles.$inferSelect;
@@ -175,6 +195,66 @@ async function resolveTerms(
   return [...new Set(ids)];
 }
 
+/** The state of an article that a push sends, to compare with later. */
+export async function approvedState(db: Db | Tx, article: ArticleRow): Promise<Approved> {
+  const [featured] = await db
+    .select({ imageId: articleImages.imageId })
+    .from(articleImages)
+    .where(
+      and(
+        eq(articleImages.siteId, article.siteId),
+        eq(articleImages.articleId, article.id),
+        eq(articleImages.slot, "featured"),
+      ),
+    )
+    .orderBy(asc(articleImages.position))
+    .limit(1);
+  return {
+    revision: article.revision,
+    versionId: article.currentVersionId,
+    featuredImageId: featured?.imageId ?? null,
+  };
+}
+
+function sameState(a: Approved, b: Approved): boolean {
+  return (
+    a.revision === b.revision &&
+    a.versionId === b.versionId &&
+    a.featuredImageId === b.featuredImageId
+  );
+}
+
+function changedSincePush(): PermanentJobError {
+  return new PermanentJobError(
+    "The article changed after this push was started, so it was not marked as pushed. Push it again to send the current version.",
+    "changed_since_push",
+  );
+}
+
+/**
+ * The approved state of this job. A job without one pins the state it finds and keeps it in its
+ * payload, so its retries compare with the same state. When an earlier attempt, made before the
+ * upgrade, already finished steps, those belong to the version in the push state.
+ */
+async function pinApproved(
+  job: JobContext<PushPayload>,
+  article: ArticleRow,
+  current: Approved,
+  previous: PushState | null,
+): Promise<Approved> {
+  const given = approvedSchema.safeParse(job.payload);
+  if (given.success) return given.data;
+  const resumed = job.job.steps.some((s) => s.status === "succeeded");
+  if (resumed && previous?.version_id && previous.version_id !== article.currentVersionId) {
+    throw changedSincePush();
+  }
+  await job.db
+    .update(jobs)
+    .set({ payload: sql`${jobs.payload} || ${JSON.stringify(current)}::jsonb` })
+    .where(eq(jobs.id, job.job.id));
+  return current;
+}
+
 export async function runPush(
   ctx: AppContext,
   job: JobContext<PushPayload>,
@@ -197,6 +277,11 @@ export async function runPush(
       "not_reviewable",
     );
   }
+
+  // Finished steps of an earlier attempt are reused, so they must be about this same article state.
+  const current = await approvedState(db, article);
+  const approved = await pinApproved(job, article, current, previous);
+  if (!sameState(approved, current)) throw changedSincePush();
 
   const client = await getWordPressClient(ctx, siteId);
   if (!client) throw new PermanentJobError("WordPress is not connected.", "not_connected");
@@ -444,31 +529,41 @@ export async function runPush(
     seo: seo.written ? { written: true } : { written: false, reason: seo.reason },
     warnings,
   };
-  await db
-    .update(articles)
-    .set({
-      status: "pushed",
-      wpPostId: target.postId,
-      wpUrl: target.url,
-      wpEditUrl: target.editUrl,
-      pushedAt: new Date(),
-      pushState: finished,
-      lastJobId: job.job.id,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(articles.id, article.id), eq(articles.siteId, siteId)));
-  await recordEvent(db, {
-    siteId,
-    type: "article.pushed",
-    subjectType: "article",
-    subjectId: article.id,
-    actorUserId: job.job.createdBy,
-    data: {
-      wp_post_id: target.postId,
-      mode: target.mode,
-      seo_written: seo.written,
-      revision: article.revision,
-    },
+  const finalized = await db.transaction(async (tx) => {
+    const fresh = await lockArticle(tx, siteId, article.id);
+    // Another run of this push finished it first (this worker had lost the job).
+    if (fresh?.status === "pushed" && readState(fresh)?.phase === "finalized") return false;
+    if (fresh?.status !== "review" || !sameState(approved, await approvedState(tx, fresh))) {
+      throw changedSincePush();
+    }
+    await tx
+      .update(articles)
+      .set({
+        status: "pushed",
+        wpPostId: target.postId,
+        wpUrl: target.url,
+        wpEditUrl: target.editUrl,
+        pushedAt: new Date(),
+        pushState: finished,
+        lastJobId: job.job.id,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(articles.id, article.id), eq(articles.siteId, siteId)));
+    await recordEvent(tx as unknown as Db, {
+      siteId,
+      type: "article.pushed",
+      subjectType: "article",
+      subjectId: article.id,
+      actorUserId: job.job.createdBy,
+      data: {
+        wp_post_id: target.postId,
+        mode: target.mode,
+        seo_written: seo.written,
+        revision: article.revision,
+      },
+    });
+    return true;
   });
+  if (!finalized) return { already_pushed: true, wp_post_id: target.postId };
   return { wp_post_id: target.postId, mode: target.mode, seo_written: seo.written, warnings };
 }

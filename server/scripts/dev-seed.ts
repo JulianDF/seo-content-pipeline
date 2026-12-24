@@ -6,7 +6,7 @@
  * here is real: the site, its address (brewnotes.example), the users, the articles, the numbers
  * and the images are made up. No company names, no real people. No model is called.
  *
- * Run: DATABASE_URL=postgres://scp:scp@127.0.0.1:54329/scp_dev_4000 \
+ * Run: DATABASE_URL=postgres://scp:scp@127.0.0.1:54330/scp_dev_4000 \
  *      MEDIA_DIR=/some/folder npx tsx server/scripts/dev-seed.ts [--rtl]
  *
  * - Refuses to run unless the database name starts with "scp_dev".

@@ -31,15 +31,15 @@ Node 22, TypeScript (strict), ESM. npm workspaces. Fastify 5, zod, pino, Postgre
 - `npm run dev` runs server and web; Vite proxies `/api` to the server
 - `npm run eval` runs the writer evaluation set (see `evals/README.md`)
 
-Tests need Postgres. Start the dev database, then run the tests:
+Tests need Postgres. Start the test database, then run the tests:
 
 ```
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db   # needs POSTGRES_PASSWORD=scp in the shell or .env
-TEST_DATABASE_URL=postgres://scp:scp@127.0.0.1:54329/postgres npm test
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
+docker compose -f docker-compose.test.yml up -d --wait
+TEST_DATABASE_URL=postgres://scp:scp@127.0.0.1:54330/postgres npm test
+docker compose -f docker-compose.test.yml down -v
 ```
 
-The database is published on 127.0.0.1:54329 only in the dev override. The default for `TEST_DATABASE_URL` in the vitest config matches the command above.
+The test database is its own Compose project on 127.0.0.1:54330, with its own volume. Never run `down -v` on `docker-compose.yml` (with or without the dev override): that deletes the installed app's content and images. The default for `TEST_DATABASE_URL` in the vitest config matches the command above.
 
 ## Rules
 
@@ -160,7 +160,7 @@ await t.syncSchedules(); // create schedules like the worker does
 - Status: `<StatusDot tone>` with a word, never colour alone. One primary button per view.
 - Background jobs: never a bare spinner. `useTrackedJob(key)` plus `<JobProgress jobId title steps>` (pass the planned steps with labels; the server only reports steps once they start).
 - AI is shown as a robot (`<Robot as state>`), and only where a model works. `web/src/ui/robotSteps.ts` is the one place that says which job steps are AI: add a new AI step there. The text next to the robot says AI too.
-- Unsaved work: `useAutosave({ value, save })`, `<AutosaveStatus>`, and `useLeaveGuard({ when: autosave.dirty, onBeforeLeave: autosave.flush })` (render the element it returns).
+- Unsaved work: `useAutosave({ value, save })`, `<AutosaveStatus>`, and `useLeaveGuard({ when: autosave.dirty, onBeforeLeave: autosave.flush })` (render the element it returns). `hold` keeps changes without sending them, for example while a push runs. The draft page starts its editor only from text fetched after it opened, and watches pushes with `usePush` (`web/src/pages/draft/`).
 - Errors: `useApiErrorToast()` for request failures; render errors are caught per page by the shell.
 - Review: `/styleguide` (signed-in users) shows every token and component in both themes, with right-to-left samples.
 

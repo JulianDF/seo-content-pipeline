@@ -20,6 +20,8 @@ Unregistered post meta is silently dropped by WordPress, so a token cannot be st
 2. The token is added to the post content as an HTML comment (`<!-- scp-push-<token> -->`). It is invisible on the page and WordPress keeps it for every role.
 3. On a retry the job looks the post up by the saved id, then by a REST search for the token (any status except trash), and updates that post. It never creates a second one. A post that was published in the meantime is not overwritten.
 
+The job payload holds what the person approved: the article's revision, version id and featured image. The job compares them at the start of every attempt and again, under the article's row lock, before it marks the article as pushed. If they differ it fails with `changed_since_push` and the article stays in review; pushing again updates the same draft. While a push is queued or running, changes to the text, details, images or status of the article answer 409 `push_running` (`modules/articles/edit-lock.ts`).
+
 ## Refresh of a published post
 
 `POST /wp/v2/posts/<id>/autosaves` stores the proposal as an autosave revision of the post. Verified on a live site: the public page is byte-identical afterwards, the post's own title and content are unchanged, and the editor shows its "autosave newer than the saved version" notice. A second call by the same user replaces the first. SEO fields, featured image, categories and tags cannot be stored in a revision, so they are shown for manual copying.

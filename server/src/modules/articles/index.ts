@@ -8,6 +8,7 @@ import {
   patchArticleBodySchema,
   patchBlockingBodySchema,
   patchCommentBodySchema,
+  retryArticleBodySchema,
   rewriteBodySchema,
   saveContentBodySchema,
   startRefreshBodySchema,
@@ -16,6 +17,7 @@ import {
 import { and, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import type { Db } from "../../db/client.js";
 import {
   articleComments,
   articles,
@@ -26,7 +28,7 @@ import {
   suggestions,
   users,
 } from "../../db/schema.js";
-import { retry as retryJob } from "../../jobs/queue.js";
+import { enqueue, retry as retryJob } from "../../jobs/queue.js";
 import { registerHandler } from "../../jobs/runner.js";
 import { recordEvent } from "../../lib/events.js";
 import {
@@ -43,6 +45,7 @@ import { findRankingOverlap, loadRankingIndex } from "../performance/service.js"
 import { getCurrentVersion } from "../playbook/store.js";
 import { getSiteProfile, textDirection } from "../site/profile.js";
 import type { AppModule, RouteContext } from "../types.js";
+import { lockArticle, lockForEdit } from "./edit-lock.js";
 import { frontMatter, htmlToMarkdown } from "./markdown.js";
 import { measureStoredArticle } from "./measure.js";
 import {
@@ -59,6 +62,7 @@ import {
   getArticle,
   getCurrentVersionRow,
   getVersionByNumber,
+  hasPersonEdits,
   lastEditors,
   latestJobs,
   readPlan,
@@ -76,7 +80,7 @@ const AUTOSAVE_WINDOW_MS = 10 * 60 * 1000;
 const EDITABLE: readonly ArticleStatus[] = ["review", "failed"];
 /** Statuses in which PATCH /api/articles/:id may change details. */
 const DETAILS_EDITABLE: readonly ArticleStatus[] = ["queued", "outline_review", "review", "failed"];
-/** Fields the measurements read: changing one bumps the revision. */
+/** Fields the measurements read. Every changed field bumps the revision, these or not. */
 const MEASURED_FIELDS = new Set([
   "target_keyword",
   "secondary_keywords",
@@ -135,8 +139,14 @@ function registerRoutes(
     return { siteId, article };
   }
 
-  async function enqueueWrite(siteId: string, articleId: string, userId: string | undefined) {
-    const job = await ctx.enqueue({
+  /** Pass the transaction as `exec` when the caller holds the article's row lock. */
+  async function enqueueWrite(
+    siteId: string,
+    articleId: string,
+    userId: string | undefined,
+    exec: Db = db,
+  ) {
+    const job = await enqueue(exec, {
       siteId,
       type: WRITE_JOB,
       payload: { articleId },
@@ -146,7 +156,7 @@ function registerRoutes(
       timeoutSeconds: WRITE_TIMEOUT_SECONDS,
       ...(userId ? { createdBy: userId } : {}),
     });
-    await db
+    await exec
       .update(articles)
       .set({ lastJobId: job.id, updatedAt: new Date() })
       .where(and(eq(articles.id, articleId), eq(articles.siteId, siteId)));
@@ -469,19 +479,11 @@ function registerRoutes(
     const b = patchArticleBodySchema.safeParse(req.body);
     if (!b.success) return reply.code(400).send(invalidRequest(b));
     const { siteId } = l;
-    if (l.article.status === "working") {
-      return reply.code(409).send({ error: "job_running", status: l.article.status });
-    }
-    if (!DETAILS_EDITABLE.includes(l.article.status)) {
-      return reply.code(409).send({ error: "not_editable", status: l.article.status });
-    }
     const userId = req.user?.id ?? null;
     const result = await db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select id from articles where id = ${l.article.id} and site_id = ${siteId} for update`,
-      );
-      const fresh = await getArticle(tx, siteId, l.article.id);
-      if (!fresh) return { kind: "gone" as const };
+      const lock = await lockForEdit(tx, siteId, l.article.id, DETAILS_EDITABLE);
+      if (!lock.ok) return { kind: "refused" as const, lock };
+      const fresh = lock.article;
       if (b.data.base_revision !== undefined && b.data.base_revision !== fresh.revision) {
         return { kind: "stale" as const, article: fresh };
       }
@@ -521,13 +523,12 @@ function registerRoutes(
       attr("tags", dedupe(b.data.tags));
       attr("target_word_count", b.data.target_word_count);
       if (changes.length === 0) return { kind: "unchanged" as const, article: fresh };
-      const bump = changes.some((c) => MEASURED_FIELDS.has(c.field));
       const [saved] = await tx
         .update(articles)
         .set({
           ...columns,
           attributes: attrs,
-          ...(bump ? { revision: sql`${articles.revision} + 1` } : {}),
+          revision: sql`${articles.revision} + 1`,
           updatedAt: new Date(),
         })
         .where(and(eq(articles.id, fresh.id), eq(articles.siteId, siteId)))
@@ -549,7 +550,12 @@ function registerRoutes(
       }
       return { kind: "saved" as const, article: saved, changed: changes.map((c) => c.field) };
     });
-    if (result.kind === "gone") return reply.code(404).send(notFound);
+    if (result.kind === "refused") {
+      const { code, body } = result.lock;
+      return reply
+        .code(code)
+        .send(body.status === "working" ? { ...body, error: "job_running" } : body);
+    }
     if (result.kind === "stale") {
       return reply.code(409).send({
         error: "stale_version",
@@ -617,34 +623,22 @@ function registerRoutes(
     if (!l) return;
     const b = saveContentBodySchema.safeParse(req.body);
     if (!b.success) return reply.code(400).send(invalidRequest(b));
-    const { article, siteId } = l;
-    if (!EDITABLE.includes(article.status)) {
-      return reply.code(409).send({ error: "not_editable", status: article.status });
-    }
-    const stale = (current: { revision: number; versionId: string | null }) =>
-      reply.code(409).send({
-        error: "stale_version",
-        current_revision: current.revision,
-        current_version_id: current.versionId,
-      });
-    if (b.data.base_revision !== article.revision) {
-      return stale({ revision: article.revision, versionId: article.currentVersionId });
-    }
+    const { siteId } = l;
     const userId = req.user?.id ?? null;
     const result = await db.transaction(async (tx) => {
       // Lock the row so two saves cannot both pass the stale check.
-      await tx.execute(
-        sql`select id from articles where id = ${article.id} and site_id = ${siteId} for update`,
-      );
-      const [fresh] = await tx
-        .select({ currentVersionId: articles.currentVersionId, revision: articles.revision })
-        .from(articles)
-        .where(eq(articles.id, article.id));
-      if (!fresh || fresh.revision !== b.data.base_revision) {
+      const lock = await lockForEdit(tx, siteId, l.article.id, EDITABLE);
+      if (!lock.ok) return { refused: true as const, code: lock.code, body: lock.body };
+      const { article } = lock;
+      if (article.revision !== b.data.base_revision) {
         return {
-          stale: true as const,
-          revision: fresh?.revision ?? article.revision,
-          current: fresh?.currentVersionId ?? null,
+          refused: true as const,
+          code: 409,
+          body: {
+            error: "stale_version",
+            current_revision: article.revision,
+            current_version_id: article.currentVersionId,
+          },
         };
       }
       const current = await getCurrentVersionRow(tx, article);
@@ -655,6 +649,7 @@ function registerRoutes(
         const html = sanitizeArticleHtml(b.data.html);
         if (!current || current.html !== html) {
           const recent =
+            !b.data.force_new_version &&
             current &&
             current.source === "human_edit" &&
             userId !== null &&
@@ -741,16 +736,14 @@ function registerRoutes(
         .where(and(eq(articles.id, article.id), eq(articles.siteId, siteId)))
         .returning({ revision: articles.revision });
       return {
-        stale: false as const,
+        refused: false as const,
         versionId,
         versionNumber,
         created,
         revision: saved?.revision ?? article.revision + 1,
       };
     });
-    if (result.stale) {
-      return stale({ revision: result.revision, versionId: result.current });
-    }
+    if (result.refused) return reply.code(result.code).send(result.body);
     return {
       current_version_id: result.versionId,
       version_number: result.versionNumber,
@@ -813,28 +806,34 @@ function registerRoutes(
     if (!p.success) return reply.code(404).send(notFound);
     const l = await load(req, reply);
     if (!l) return;
-    if (!EDITABLE.includes(l.article.status)) {
-      return reply.code(409).send({ error: "not_editable", status: l.article.status });
-    }
     const v = await getVersionByNumber(db, l.siteId, l.article.id, p.data.number);
     if (!v) return reply.code(404).send(notFound);
-    const created = await addVersion(db, {
-      siteId: l.siteId,
-      articleId: l.article.id,
-      html: sanitizeArticleHtml(v.html),
-      source: "restore",
-      note: `Restored version ${v.number}`,
-      createdBy: req.user?.id ?? null,
+    const result = await db.transaction(async (tx) => {
+      const lock = await lockForEdit(tx, l.siteId, l.article.id, EDITABLE);
+      if (!lock.ok) return lock;
+      const created = await addVersion(tx, {
+        siteId: l.siteId,
+        articleId: l.article.id,
+        html: sanitizeArticleHtml(v.html),
+        source: "restore",
+        note: `Restored version ${v.number}`,
+        createdBy: req.user?.id ?? null,
+      });
+      await recordEvent(tx as unknown as Db, {
+        siteId: l.siteId,
+        type: "version.restored",
+        subjectType: "article",
+        subjectId: l.article.id,
+        actorUserId: req.user?.id ?? null,
+        data: { from_version: v.number, to_version: created.number },
+      });
+      return { ok: true as const, created };
     });
-    await recordEvent(db, {
-      siteId: l.siteId,
-      type: "version.restored",
-      subjectType: "article",
-      subjectId: l.article.id,
-      actorUserId: req.user?.id ?? null,
-      data: { from_version: v.number, to_version: created.number },
-    });
-    return { current_version_id: created.id, version_number: created.number };
+    if (!result.ok) return reply.code(result.code).send(result.body);
+    return {
+      current_version_id: result.created.id,
+      version_number: result.created.number,
+    };
   });
 
   // ---- comments ----
@@ -1183,21 +1182,40 @@ function registerRoutes(
 
   type SuggestionRow = typeof suggestions.$inferSelect;
 
-  /** Applies suggestions whose section is unchanged since they were made. One new version. */
+  /**
+   * Applies the pending suggestions of an article (or the one given) whose section is unchanged
+   * since they were made. One new version.
+   */
   async function applySuggestions(
     siteId: string,
-    article: ArticleRow,
-    list: SuggestionRow[],
+    articleId: string,
     userId: string | null,
+    only?: string,
   ) {
     return db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select id from articles where id = ${article.id} and site_id = ${siteId} for update`,
-      );
-      const [fresh] = await tx.select().from(articles).where(eq(articles.id, article.id));
-      if (!fresh) throw new Error("article vanished");
-      const current = await getCurrentVersionRow(tx, fresh);
-      if (!current) return { applied: [], conflicts: list.map((s) => s.id), version: null };
+      const lock = await lockForEdit(tx, siteId, articleId, EDITABLE);
+      if (!lock.ok) return lock;
+      const { article } = lock;
+      // Locked and read again: another person may have decided them since the page was loaded.
+      const list = await tx
+        .select()
+        .from(suggestions)
+        .where(
+          and(
+            eq(suggestions.siteId, siteId),
+            eq(suggestions.articleId, articleId),
+            eq(suggestions.status, "pending"),
+            only ? eq(suggestions.id, only) : undefined,
+          ),
+        )
+        .orderBy(suggestions.createdAt)
+        .for("update");
+      if (only && list.length === 0) {
+        return { ok: false as const, code: 409, body: { error: "already_decided" } };
+      }
+      const none = { ok: true as const, applied: [], version: null, appliedRows: [] };
+      const current = await getCurrentVersionRow(tx, article);
+      if (!current) return { ...none, conflicts: list.map((s) => s.id) };
       let html = current.html;
       const applied: SuggestionRow[] = [];
       const conflicts: string[] = [];
@@ -1210,7 +1228,7 @@ function registerRoutes(
         html = replaceSection(html, s.sectionKey, sanitizeArticleHtml(s.proposedHtml));
         applied.push(s);
       }
-      if (applied.length === 0) return { applied: [], conflicts, version: null };
+      if (applied.length === 0) return { ...none, conflicts };
       const version = await addVersion(tx, {
         siteId,
         articleId: article.id,
@@ -1239,7 +1257,13 @@ function registerRoutes(
           .set({ status: "applied", updatedAt: now })
           .where(and(eq(articleComments.siteId, siteId), inArray(articleComments.id, commentIds)));
       }
-      return { applied: applied.map((a) => a.id), conflicts, version, appliedRows: applied };
+      return {
+        ok: true as const,
+        applied: applied.map((a) => a.id),
+        conflicts,
+        version,
+        appliedRows: applied,
+      };
     });
   }
 
@@ -1269,11 +1293,9 @@ function registerRoutes(
   app.post("/api/articles/:id/suggestions/:sid/accept", pre, async (req, reply) => {
     const s = await loadSuggestion(req, reply);
     if (!s) return;
-    if (!EDITABLE.includes(s.article.status)) {
-      return reply.code(409).send({ error: "not_editable", status: s.article.status });
-    }
     const userId = req.user?.id ?? null;
-    const r = await applySuggestions(s.siteId, s.article, [s.suggestion], userId);
+    const r = await applySuggestions(s.siteId, s.article.id, userId, s.suggestion.id);
+    if (!r.ok) return reply.code(r.code).send(r.body);
     if (!r.version) return reply.code(409).send({ error: "section_changed" });
     await recordDecision(s.siteId, s.article.id, s.suggestion, "suggestion.accepted", userId);
     return { current_version_id: r.version.id, version_number: r.version.number };
@@ -1283,10 +1305,18 @@ function registerRoutes(
     const s = await loadSuggestion(req, reply);
     if (!s) return;
     const userId = req.user?.id ?? null;
-    await db
+    const rejected = await db
       .update(suggestions)
       .set({ status: "rejected", decidedAt: new Date(), decidedBy: userId })
-      .where(and(eq(suggestions.id, s.suggestion.id), eq(suggestions.siteId, s.siteId)));
+      .where(
+        and(
+          eq(suggestions.id, s.suggestion.id),
+          eq(suggestions.siteId, s.siteId),
+          eq(suggestions.status, "pending"),
+        ),
+      )
+      .returning({ id: suggestions.id });
+    if (rejected.length === 0) return reply.code(409).send({ error: "already_decided" });
     await recordDecision(s.siteId, s.article.id, s.suggestion, "suggestion.rejected", userId);
     return { ok: true };
   });
@@ -1294,23 +1324,10 @@ function registerRoutes(
   app.post("/api/articles/:id/suggestions/accept-all", pre, async (req, reply) => {
     const l = await load(req, reply);
     if (!l) return;
-    if (!EDITABLE.includes(l.article.status)) {
-      return reply.code(409).send({ error: "not_editable", status: l.article.status });
-    }
-    const list = await db
-      .select()
-      .from(suggestions)
-      .where(
-        and(
-          eq(suggestions.siteId, l.siteId),
-          eq(suggestions.articleId, l.article.id),
-          eq(suggestions.status, "pending"),
-        ),
-      )
-      .orderBy(suggestions.createdAt);
     const userId = req.user?.id ?? null;
-    const r = await applySuggestions(l.siteId, l.article, list, userId);
-    for (const s of r.appliedRows ?? []) {
+    const r = await applySuggestions(l.siteId, l.article.id, userId);
+    if (!r.ok) return reply.code(r.code).send(r.body);
+    for (const s of r.appliedRows) {
       await recordDecision(l.siteId, l.article.id, s, "suggestion.accepted", userId);
     }
     return {
@@ -1334,52 +1351,77 @@ function registerRoutes(
   app.post("/api/articles/:id/retry", pre, async (req, reply) => {
     const l = await load(req, reply);
     if (!l) return;
-    const [article] = await reconcileStuck(db, l.siteId, [l.article]);
-    // outline_review: an article paused by the planning step, which no longer exists.
-    if (article?.status !== "failed" && article?.status !== "outline_review") {
-      return reply.code(409).send({ error: "not_failed", status: article?.status ?? null });
-    }
-    const [last] = await db
-      .select()
-      .from(jobs)
-      .where(
-        and(
-          eq(jobs.siteId, l.siteId),
-          eq(jobs.type, WRITE_JOB),
-          eq(jobs.subjectType, "article"),
-          eq(jobs.subjectId, article.id),
-        ),
-      )
-      .orderBy(desc(jobs.createdAt))
-      .limit(1);
-    const report = readReport(article.editorialReport);
-    if (report) delete report.error;
-    await db
-      .update(articles)
-      .set({
-        status: "queued",
-        editorialReport: report,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(articles.id, article.id), eq(articles.siteId, l.siteId)));
-    // The same job again keeps its finished steps, so finished work is not paid for twice.
-    const again = last ? await retryJob(db, last.id) : null;
-    const job = again ?? (await enqueueWrite(l.siteId, article.id, req.user?.id));
-    if (again) {
-      await db
+    const b = retryArticleBodySchema.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send(invalidRequest(b));
+    const { siteId } = l;
+    await reconcileStuck(db, siteId, [l.article]);
+    const result = await db.transaction(async (tx) => {
+      const exec = tx as unknown as Db;
+      const article = await lockArticle(tx, siteId, l.article.id);
+      if (!article) return { ok: false as const, code: 404, body: notFound };
+      // outline_review: an article paused by the planning step, which no longer exists.
+      if (article.status !== "failed" && article.status !== "outline_review") {
+        return {
+          ok: false as const,
+          code: 409,
+          body: { error: "not_failed", status: article.status },
+        };
+      }
+      const edited = await hasPersonEdits(tx, article);
+      if (edited && !b.data.replace_edits) {
+        return { ok: false as const, code: 409, body: { error: "has_edits" } };
+      }
+      const [last] = await tx
+        .select()
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.siteId, siteId),
+            eq(jobs.type, WRITE_JOB),
+            eq(jobs.subjectType, "article"),
+            eq(jobs.subjectId, article.id),
+          ),
+        )
+        .orderBy(desc(jobs.createdAt))
+        .limit(1);
+      const report = readReport(article.editorialReport);
+      if (report) delete report.error;
+      const mine = and(eq(articles.id, article.id), eq(articles.siteId, siteId));
+      await tx
         .update(articles)
-        .set({ lastJobId: again.id })
-        .where(and(eq(articles.id, article.id), eq(articles.siteId, l.siteId)));
-    }
-    await recordEvent(db, {
-      siteId: l.siteId,
-      type: "article.retried",
-      subjectType: "article",
-      subjectId: article.id,
-      actorUserId: req.user?.id ?? null,
-      data: { job_id: job.id, resumed_job: again !== null },
+        .set({ status: "queued", editorialReport: report, updatedAt: new Date() })
+        .where(mine);
+      // The same job again keeps its finished steps, so finished work is not paid for twice.
+      const again = last ? await retryJob(exec, last.id) : null;
+      const job = again ?? (await enqueueWrite(siteId, article.id, req.user?.id, exec));
+      if (again) await tx.update(articles).set({ lastJobId: again.id }).where(mine);
+      await recordEvent(exec, {
+        siteId,
+        type: "article.retried",
+        subjectType: "article",
+        subjectId: article.id,
+        actorUserId: req.user?.id ?? null,
+        data: {
+          job_id: job.id,
+          resumed_job: again !== null,
+          // The text stays in the version history. These fields have none, so they are kept here.
+          ...(edited
+            ? {
+                replaced_edits: {
+                  version_id: article.currentVersionId,
+                  slug: article.slug,
+                  excerpt: article.excerpt,
+                  meta_title: article.metaTitle,
+                  meta_description: article.metaDescription,
+                },
+              }
+            : {}),
+        },
+      });
+      return { ok: true as const, jobId: job.id, resumed: again !== null };
     });
-    return reply.code(202).send({ job_id: job.id, resumed: again !== null });
+    if (!result.ok) return reply.code(result.code).send(result.body);
+    return reply.code(202).send({ job_id: result.jobId, resumed: result.resumed });
   });
 
   /** A failed article that has text goes to review as it is, without running the writer again. */
@@ -1438,22 +1480,30 @@ function registerRoutes(
   app.post("/api/articles/:id/archive", pre, async (req, reply) => {
     const l = await load(req, reply);
     if (!l) return;
-    if (l.article.status === "queued" || l.article.status === "working") {
-      return reply.code(409).send({ error: "job_running", status: l.article.status });
-    }
-    if (l.article.status === "archived") return { status: "archived" };
-    await db
-      .update(articles)
-      .set({ status: "archived", updatedAt: new Date() })
-      .where(and(eq(articles.id, l.article.id), eq(articles.siteId, l.siteId)));
-    await recordEvent(db, {
-      siteId: l.siteId,
-      type: "article.archived",
-      subjectType: "article",
-      subjectId: l.article.id,
-      actorUserId: req.user?.id ?? null,
-      data: { from_status: l.article.status },
+    const { siteId } = l;
+    const refused = await db.transaction(async (tx) => {
+      const lock = await lockForEdit(tx, siteId, l.article.id);
+      if (!lock.ok) return lock;
+      const { article } = lock;
+      if (article.status === "queued" || article.status === "working") {
+        return { code: 409, body: { error: "job_running", status: article.status } };
+      }
+      if (article.status === "archived") return null;
+      await tx
+        .update(articles)
+        .set({ status: "archived", updatedAt: new Date() })
+        .where(and(eq(articles.id, article.id), eq(articles.siteId, siteId)));
+      await recordEvent(tx as unknown as Db, {
+        siteId,
+        type: "article.archived",
+        subjectType: "article",
+        subjectId: article.id,
+        actorUserId: req.user?.id ?? null,
+        data: { from_status: article.status },
+      });
+      return null;
     });
+    if (refused) return reply.code(refused.code).send(refused.body);
     return { status: "archived" };
   });
 

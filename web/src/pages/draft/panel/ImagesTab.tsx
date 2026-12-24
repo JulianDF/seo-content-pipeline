@@ -119,6 +119,7 @@ export function ImagesTab() {
       void qc.invalidateQueries({ queryKey: qk.articles.detail(articleId) });
     },
     onError: (err) => {
+      if (err instanceof ApiError && err.code === "push_running") draft.push.noticed();
       if (err instanceof ApiError && err.code === "image_not_ready") {
         showError(err, { title: t("draft.images.notReady") });
         return;
@@ -173,7 +174,9 @@ export function ImagesTab() {
 
   return (
     <div className={s.stack} ref={root}>
-      <p className={s.muted}>{t("draft.images.help")}</p>
+      <p className={s.muted}>
+        {t(draft.push.locked ? "draft.push.lockedNote" : "draft.images.help")}
+      </p>
       {bodyMissing > 0 && (
         <div ref={bodyMissingRef} tabIndex={-1} data-body-missing>
           <Banner
@@ -338,7 +341,10 @@ function SlotCard({
       void qc.invalidateQueries({ queryKey: qk.articles.detail(draft.articleId) });
       void qc.invalidateQueries({ queryKey: qk.images.all() });
     },
-    onError: (err) => showError(err, { title: t("draft.images.altFailed") }),
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === "push_running") draft.push.noticed();
+      showError(err, { title: t("draft.images.altFailed") });
+    },
   });
 
   if (!image) {
@@ -378,7 +384,7 @@ function SlotCard({
           </ContentScope>
         )
       )}
-      {(editing || missing) && (
+      {(editing || missing) && !draft.push.locked && (
         <form
           className={s.stack}
           onSubmit={(e) => {

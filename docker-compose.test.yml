@@ -1,0 +1,25 @@
+# Throwaway Postgres for tests and the interface dev server (scripts/dev-ui.sh).
+# It stands alone: its own project name, service, volume and port. Never combine it with
+# docker-compose.yml, so removing it cannot touch the data of an installed app.
+#
+#   docker compose -f docker-compose.test.yml up -d --wait
+#   docker compose -f docker-compose.test.yml down -v
+name: seo-content-pipeline-test
+services:
+  testdb:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: scp
+      POSTGRES_PASSWORD: scp
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:54330:5432"
+    volumes:
+      - testdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scp -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+volumes:
+  testdata:

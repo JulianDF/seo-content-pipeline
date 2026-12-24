@@ -1,4 +1,6 @@
-# Local development and tests: publishes Postgres on loopback only.
+# Publishes the app's own Postgres on loopback, for running the server outside Docker.
+# This is the database that holds your content, not a test database: never run
+# `down -v` with this file. For tests use docker-compose.test.yml.
 # Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
 services:
   db:

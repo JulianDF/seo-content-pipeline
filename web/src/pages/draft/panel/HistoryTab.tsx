@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { History, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { api } from "../../../api/client.js";
+import { ApiError, api } from "../../../api/client.js";
 import { useApiErrorToast } from "../../../api/errors.js";
 import { qk } from "../../../api/keys.js";
 import { useCurrentUser } from "../../../auth/auth.js";
@@ -52,6 +52,7 @@ export function HistoryTab() {
     },
     onError: (err) => {
       if (err instanceof Error && err.message === "unsaved") return;
+      if (err instanceof ApiError && err.code === "push_running") draft.push.noticed();
       showError(err, { title: t("draft.history.restoreFailed") });
     },
   });
