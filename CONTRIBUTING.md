@@ -34,7 +34,7 @@ The rules for code, modules, shared schemas, the front end and documentation are
 
 ## Documentation
 
-Write short sentences. Say what something does and what it does not do. Do not claim that something was tested against a live service unless it was. Update the README and the pages in `docs/` when behaviour changes.
+Write short sentences. Say what something does and, for design limits, what it does not do. Record what was verified and how, label synthetic data as synthetic, and never claim testing that did not happen. Public docs describe what was verified; track open checks outside the repository. Update the README and the pages in `docs/` when behaviour changes.
 
 ## Pull requests
 

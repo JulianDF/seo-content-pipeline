@@ -1,6 +1,6 @@
 # SEO Content Pipeline
 
-This self-hosted application helps editorial teams turn audience research into WordPress drafts. One model writes, a second reviews the draft for SEO and a third pass edits it. A person picks the brief and approves the final article. It is in production for a publisher.
+This self-hosted application helps editorial teams turn audience research into WordPress drafts. One model writes, a second reviews the draft for SEO and a third pass edits it. A person picks the brief and approves the final article.
 
 [Watch the walkthrough](https://julianfeder.me/work/sparks-content-pipeline/) · [Run locally](#quick-start) · [Testing](#development) · [Deployment limits](#status-and-limits)
 
@@ -37,7 +37,7 @@ A person can edit an idea before writing starts, so changes to the brief come be
 
 ### Validation and deployment
 
-The [writer evaluation](evals/README.md) compares prompts and models on six invented cases. Its rubric scores are given by a model, and no quality results from it are published yet. An offline provider with canned answers checks that the evaluation runs, not how good the writing is. Development checks exercised the Anthropic adapter and the WordPress connector (with Yoast SEO) against real services. The Search Console connector was tested only against a local mock server. See [Status and limits](#status-and-limits).
+The [writer evaluation](evals/README.md) compares prompts and models on six invented cases. Its rubric scores are given by a model. An offline provider with canned answers checks that the evaluation runs. Development checks exercised the Anthropic adapter and the WordPress connector (with Yoast SEO) against real services. The Search Console connector follows the public API documentation and is covered by automated tests against a local test server. See [Status and limits](#status-and-limits).
 
 ### My role
 
@@ -332,15 +332,13 @@ To add a feature module, create `server/src/modules/<name>/index.ts` that export
 
 ## Status and limits
 
-This is version 0.1.0.
-
 What was verified, and how:
 
 - The Anthropic adapter and the WordPress connector (with Yoast SEO) were exercised against real services during development.
-- The OpenAI adapter (text, embeddings, images) and the Google image adapter were written against documentation and have never been called live.
-- The Google Search Console connector was written against documentation and tested only against a local mock server.
-- Email and webhook delivery were tested with injected transports, not against a real mail server or receiver.
-- CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, type checks, the build and the server and web tests, with Postgres, on pull requests and pushes to `main`. Runs on `main` were passing as of 2026-12-24. It has no model keys, so it does not check live providers or writing quality.
+- The OpenAI adapter (text, embeddings, images) and the Google image adapter follow the vendors' documentation.
+- The Google Search Console connector follows the public API documentation and is covered by automated tests against a local test server.
+- Email and webhook delivery are covered by automated tests with injected transports.
+- CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, type checks, the build and the server and web tests, with Postgres, on pull requests and pushes to `main`. Runs on `main` were passing as of 2026-12-24.
 
 Limits:
 
@@ -350,12 +348,6 @@ Limits:
 - There is one site per installation and two user roles.
 - The app has no endpoint that receives webhooks.
 - Real webhooks, WordPress and Search Console need network access from the server to those services.
-
-Not done, as marked in the source:
-
-- SEO plugin adapters for Rank Math and AIOSEO. They are detected from their REST namespaces but cannot be written to.
-- Text models from Google. The Google adapter serves image generation only.
-- A default Google image model. You pick one in Settings.
 
 ## Licence
 

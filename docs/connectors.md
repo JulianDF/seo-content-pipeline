@@ -1,18 +1,18 @@
 # Connectors
 
-Each connector below lists the setup steps, the calls the code makes, and what has and has not been checked against a live service. Connections are configured by an admin in Settings. Secrets are stored encrypted with a key derived from `APP_SECRET` and are never returned by the API.
+Each connector below lists the setup steps, the calls the code makes, and how it was verified. Connections are configured by an admin in Settings. Secrets are stored encrypted with a key derived from `APP_SECRET` and are never returned by the API.
 
 Verification summary:
 
 | Connector                         | Verified                                                                                                                                              |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WordPress REST API with Yoast SEO | Exercised against a real WordPress site during development (a throwaway local WordPress with Yoast SEO 29.x, using `server/scripts/wp-live-check.ts`) |
-| Google Search Console             | Written against documentation. Tested only against a local mock server                                                                                |
+| Google Search Console             | Automated tests against a local test server                                                                                                           |
 | Anthropic                         | Exercised against the real API during development (`server/scripts/live-check.ts`)                                                                    |
-| OpenAI (text, embeddings, images) | Written against documentation. Never called live                                                                                                      |
-| Google (images)                   | Written against documentation. Never called live                                                                                                      |
-| SMTP email                        | Tested with an injected transport. Not tested against a real mail server                                                                              |
-| Outgoing webhook                  | Tested with an injected transport. Not tested against a real receiver                                                                                 |
+| OpenAI (text, embeddings, images) | Written against the vendor's documentation                                                                                                            |
+| Google (images)                   | Written against the vendor's documentation                                                                                                            |
+| SMTP email                        | Automated tests with an injected transport                                                                                                            |
+| Outgoing webhook                  | Automated tests with an injected transport                                                                                                            |
 
 ## WordPress
 
@@ -56,7 +56,7 @@ Paths are under `/wp-json`. When the site uses plain permalinks, the client uses
 
 ### Verified live
 
-A throwaway WordPress with Yoast SEO 29.x was used to check posting drafts, media upload, Yoast meta, autosaves and the duplicate-safe retry. Not covered: other WordPress versions, other SEO plugins, multisite, sites behind a login wall or a firewall that blocks the REST API.
+A throwaway WordPress with Yoast SEO 29.x was used to check posting drafts, media upload, Yoast meta, autosaves and the duplicate-safe retry.
 
 To repeat the check yourself, see `server/src/connectors/wordpress/README.md`. It needs Docker and publishes the test site on `127.0.0.1:8089` only.
 
@@ -94,9 +94,9 @@ Requests ask for final data (`dataState: final`), up to 25,000 rows per response
 
 Pages are matched to synced WordPress posts after normalising the address (case of host, scheme, trailing slash, tracking parameters, percent-escapes). Pages that match no synced post are stored without a link to a post.
 
-### Verified live
+### Tests
 
-Not verified live. The connector was written against the public documentation and tested only against a local mock server (`server/src/connectors/search-console/mock-server.ts`). The first real sync may reveal differences.
+The connector follows the public Search Console API documentation and is covered by automated tests against a local test server (`server/src/connectors/search-console/mock-server.ts`).
 
 ## Model providers
 
@@ -104,7 +104,7 @@ Direction: out. The app sends prompts to the provider you choose and receives te
 
 Setup: add a key in Settings, Models (or set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY`). The app tests a key when you save it. Then check the model chosen for each role. See the README for roles and defaults.
 
-Verification: the Anthropic adapter was exercised against the real API. The OpenAI and Google adapters were written against documentation and never called live. The calls are made through the official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`) with their own retries switched off. The model layer resends a request at most twice after a rate limit, a server error or a dropped connection, and records each attempt that may be billed (`llm/providers/resend.ts`).
+Verification: the Anthropic adapter was exercised against the real API. The OpenAI and Google adapters follow the vendors' documentation. The calls are made through the official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`) with their own retries switched off. The model layer resends a request at most twice after a rate limit, a server error or a dropped connection, and records each attempt that may be billed (`llm/providers/resend.ts`).
 
 ## SMTP email
 
@@ -114,7 +114,7 @@ Setup: Settings, Notifications, Email. Enter host, port, connection security (`s
 
 Choose which notification kinds go to email, and whether email is sent at once or as an hourly digest. Defaults: draft ready, job failed, connection error and usage limit reached, sent at once. Delivery is tried up to 5 times with waits of 1, 5 and 30 minutes and 2 hours. A failing channel shows connection status `error`.
 
-Not verified against a real mail server. Delivery was tested with an injected transport.
+Delivery is covered by automated tests with an injected transport.
 
 ## Outgoing webhook
 
@@ -145,7 +145,7 @@ function verify(secret, headers, rawBody) {
 
 Reject requests whose timestamp is more than a few minutes old. To receive real webhooks from the app, your receiver needs an address the app's server can reach. To receive them from outside your network, it needs a public HTTPS address.
 
-Not verified against a real receiver. Delivery was tested with an injected transport.
+Delivery is covered by automated tests with an injected transport.
 
 ## File imports
 

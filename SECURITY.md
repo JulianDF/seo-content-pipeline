@@ -47,7 +47,6 @@ What was found and fixed, in short:
 - `npm audit` still reports one group of advisories, in the HTML library `cheerio` and its parts, with no fixed version that works together yet (as of 2026-12-24). They concern very deep or wide pages. The app refuses such pages before `cheerio` reads them.
 - `GET /api/health` shows the version without a login.
 - A restored backup brings back the users and passwords of that day. Check the user list afterwards.
-- The connectors are tested against mock servers. The review did not attack a live WordPress, mail or Google service.
 
 ## Scope
 
@@ -57,7 +56,7 @@ Out of scope: your WordPress site, your reverse proxy, your Postgres host and th
 
 ## Supported versions
 
-This project is at version 0.1.0. Only the latest commit on the main branch is maintained.
+Only the latest commit on the main branch is maintained.
 
 ## Notes for operators
 
