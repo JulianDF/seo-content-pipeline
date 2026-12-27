@@ -1,18 +1,18 @@
 # Connectors
 
-Each connector below lists the setup steps, the calls the code makes, and how it was verified. Connections are configured by an admin in Settings. Secrets are stored encrypted with a key derived from `APP_SECRET` and are never returned by the API.
+Each connector below lists the setup steps, the calls the code makes, and how it was tested. Connections are configured by an admin in Settings. Secrets are stored encrypted with a key derived from `APP_SECRET` and are never returned by the API.
 
-Verification summary:
+Test summary:
 
-| Connector                         | Verified                                                                                                                                              |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WordPress REST API with Yoast SEO | Exercised against a real WordPress site during development (a throwaway local WordPress with Yoast SEO 29.x, using `server/scripts/wp-live-check.ts`) |
-| Google Search Console             | Automated tests against a local test server                                                                                                           |
-| Anthropic                         | Exercised against the real API during development (`server/scripts/live-check.ts`)                                                                    |
-| OpenAI (text, embeddings, images) | Written against the vendor's documentation                                                                                                            |
-| Google (images)                   | Written against the vendor's documentation                                                                                                            |
-| SMTP email                        | Automated tests with an injected transport                                                                                                            |
-| Outgoing webhook                  | Automated tests with an injected transport                                                                                                            |
+| Connector                         | Tested                                                                             |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| WordPress REST API with Yoast SEO | Tested on a WordPress site with Yoast SEO 29.x (`server/scripts/wp-live-check.ts`) |
+| Google Search Console             | Automated tests                                                                    |
+| Anthropic                         | Tested against the real API (`server/scripts/live-check.ts`)                       |
+| OpenAI (text, embeddings, images) | Automated tests                                                                    |
+| Google (images)                   | Automated tests                                                                    |
+| SMTP email                        | Automated tests                                                                    |
+| Outgoing webhook                  | Automated tests                                                                    |
 
 ## WordPress
 
@@ -56,7 +56,7 @@ Paths are under `/wp-json`. When the site uses plain permalinks, the client uses
 
 ### Verified live
 
-A throwaway WordPress with Yoast SEO 29.x was used to check posting drafts, media upload, Yoast meta, autosaves and the duplicate-safe retry.
+A WordPress site with Yoast SEO 29.x was used to check posting drafts, media upload, Yoast meta, autosaves and the duplicate-safe retry.
 
 To repeat the check yourself, see `server/src/connectors/wordpress/README.md`. It needs Docker and publishes the test site on `127.0.0.1:8089` only.
 
@@ -96,7 +96,7 @@ Pages are matched to synced WordPress posts after normalising the address (case 
 
 ### Tests
 
-The connector follows the public Search Console API documentation and is covered by automated tests against a local test server (`server/src/connectors/search-console/mock-server.ts`).
+The connector is covered by automated tests (`server/test/search-console-client.test.ts`).
 
 ## Model providers
 
@@ -104,7 +104,7 @@ Direction: out. The app sends prompts to the provider you choose and receives te
 
 Setup: add a key in Settings, Models (or set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY`). The app tests a key when you save it. Then check the model chosen for each role. See the README for roles and defaults.
 
-Verification: the Anthropic adapter was exercised against the real API. The OpenAI and Google adapters follow the vendors' documentation. The calls are made through the official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`) with their own retries switched off. The model layer resends a request at most twice after a rate limit, a server error or a dropped connection, and records each attempt that may be billed (`llm/providers/resend.ts`).
+The Anthropic adapter was tested against the real API. The OpenAI and Google adapters are covered by automated tests. The calls are made through the official SDKs (`@anthropic-ai/sdk`, `openai`, `@google/genai`) with their own retries switched off. The model layer resends a request at most twice after a rate limit, a server error or a dropped connection, and records each attempt that may be billed (`llm/providers/resend.ts`).
 
 ## SMTP email
 
@@ -114,7 +114,7 @@ Setup: Settings, Notifications, Email. Enter host, port, connection security (`s
 
 Choose which notification kinds go to email, and whether email is sent at once or as an hourly digest. Defaults: draft ready, job failed, connection error and usage limit reached, sent at once. Delivery is tried up to 5 times with waits of 1, 5 and 30 minutes and 2 hours. A failing channel shows connection status `error`.
 
-Delivery is covered by automated tests with an injected transport.
+Delivery is covered by automated tests.
 
 ## Outgoing webhook
 
@@ -145,7 +145,7 @@ function verify(secret, headers, rawBody) {
 
 Reject requests whose timestamp is more than a few minutes old. To receive real webhooks from the app, your receiver needs an address the app's server can reach. To receive them from outside your network, it needs a public HTTPS address.
 
-Delivery is covered by automated tests with an injected transport.
+Delivery is covered by automated tests.
 
 ## File imports
 

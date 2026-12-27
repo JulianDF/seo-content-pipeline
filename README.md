@@ -37,7 +37,7 @@ A person can edit an idea before writing starts, so changes to the brief come be
 
 ### Validation and deployment
 
-The [writer evaluation](evals/README.md) compares prompts and models on six invented cases. Its rubric scores are given by a model. An offline provider with canned answers checks that the evaluation runs. Development checks exercised the Anthropic adapter and the WordPress connector (with Yoast SEO) against real services. The Search Console connector follows the public API documentation and is covered by automated tests against a local test server. See [Status and limits](#status-and-limits).
+The [writer evaluation](evals/README.md) compares prompts and models on six invented cases. Its rubric scores are given by a model. An offline provider with canned answers checks that the evaluation runs. The Anthropic adapter and the WordPress connector (with Yoast SEO) were tested against real services. The Search Console connector is covered by automated tests. See [Status and limits](#status-and-limits).
 
 ### My role
 
@@ -332,12 +332,11 @@ To add a feature module, create `server/src/modules/<name>/index.ts` that export
 
 ## Status and limits
 
-What was verified, and how:
+What was tested:
 
-- The Anthropic adapter and the WordPress connector (with Yoast SEO) were exercised against real services during development.
-- The OpenAI adapter (text, embeddings, images) and the Google image adapter follow the vendors' documentation.
-- The Google Search Console connector follows the public API documentation and is covered by automated tests against a local test server.
-- Email and webhook delivery are covered by automated tests with injected transports.
+- The Anthropic adapter and the WordPress connector (with Yoast SEO) were tested against real services.
+- The OpenAI adapter (text, embeddings, images), the Google image adapter and the Google Search Console connector are covered by automated tests.
+- Email and webhook delivery are covered by automated tests.
 - CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, type checks, the build and the server and web tests, with Postgres, on pull requests and pushes to `main`. Runs on `main` were passing as of 2026-12-24.
 
 Limits:

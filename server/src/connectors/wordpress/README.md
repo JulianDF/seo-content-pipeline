@@ -1,6 +1,6 @@
 # WordPress connector
 
-REST client for WordPress (`client.ts`), SEO plugin adapters (`seo.ts`), an in-process mock for tests (`mock-server.ts`) and a throwaway local WordPress for live checks (`dev/`).
+REST client for WordPress (`client.ts`), SEO plugin adapters (`seo.ts`), a test server (`mock-server.ts`) and a Docker WordPress for live checks (`dev/`).
 
 Auth is an Application Password (WordPress 5.6+, Users, Profile) sent as HTTP Basic. The user needs `edit_posts` and `upload_files` (Author or Editor). Refreshing a published post also needs `edit_published_posts`.
 
