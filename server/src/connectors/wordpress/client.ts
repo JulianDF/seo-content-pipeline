@@ -5,7 +5,7 @@
  *
  * Auth is an Application Password sent as HTTP Basic. The base URL is set by an admin and can
  * point at localhost or a private network, so this client does NOT use `fetchPublicUrl`. See
- * "WordPress connector" in AGENTS.md.
+ * "Adding a connector" in CONTRIBUTING.md.
  */
 
 import { elementsNamed, parsePage } from "../../lib/html-parse.js";

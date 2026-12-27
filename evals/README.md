@@ -20,7 +20,7 @@ Six invented cases on everyday consumer topics, with three source snippets each:
 
 ## Running it
 
-From the repository root, with the dev database running (see `AGENTS.md`):
+From the repository root, with a Postgres server running and `DATABASE_URL` set. The test database works: start it as described in [CONTRIBUTING.md](../CONTRIBUTING.md#setup) and use `DATABASE_URL=postgres://scp:scp@127.0.0.1:54330/postgres`.
 
 ```
 npm run eval -- --provider fake                                   # offline, no key, checks the plumbing

@@ -3,7 +3,7 @@
 #
 # Usage: scripts/dev-ui.sh [port] [--rtl] [--fresh] [--print-only]
 #
-# Creates the database scp_dev_<port> on the local dev Postgres (127.0.0.1:54330), fills it with
+# Creates the database scp_dev_<port> on the local test Postgres (127.0.0.1:54330), fills it with
 # fixture data (server/scripts/dev-seed.ts), builds what is stale, and starts the server and the
 # worker from the built output. It does not read .env and it sets no model provider keys.
 # The login it prints is generated for this run and is only valid for this local database.
@@ -77,12 +77,12 @@ run_env() {
     MEDIA_DIR="$MEDIA_DIR" LOG_LEVEL=warn WORKER_POLL_MS=1000 "$@"
 }
 
-# Create (or with --fresh recreate) the database. Needs the dev Postgres from AGENTS.md.
+# Create (or with --fresh recreate) the database. Needs the test Postgres (CONTRIBUTING.md, Setup).
 ADMIN_URL="$ADMIN_URL" DB_NAME="$DB_NAME" FRESH="$FRESH" node --input-type=module -e '
 import pg from "pg";
 const c = new pg.Client({ connectionString: process.env.ADMIN_URL });
 try { await c.connect(); } catch (e) {
-  console.error("Cannot reach the dev Postgres on 127.0.0.1:54330. Start it first (see AGENTS.md, Commands).");
+  console.error("Cannot reach the test Postgres on 127.0.0.1:54330. Start it first (see CONTRIBUTING.md, Setup).");
   process.exit(1);
 }
 const name = process.env.DB_NAME;

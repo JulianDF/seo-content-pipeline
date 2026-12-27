@@ -324,11 +324,11 @@ docker compose -f docker-compose.test.yml down -v
 
 The test database is a separate Compose project. Do not run `down -v` without `-f docker-compose.test.yml`: on the main project it deletes your content and images.
 
-To work on the interface with sample data, no model keys and no `.env`, start the test database and run `scripts/dev-ui.sh [port] [--rtl] [--fresh]`. It prints throwaway logins for that run. See `AGENTS.md`.
+To work on the interface with sample data, no model keys and no `.env`, start the test database and run `scripts/dev-ui.sh [port] [--rtl] [--fresh]`. It prints throwaway logins for that run. See [CONTRIBUTING.md](CONTRIBUTING.md#setup).
 
 The evaluation set compares writer prompts and models on six invented cases. `npm run eval -- --provider fake` runs offline. See `evals/README.md`.
 
-To add a feature module, create `server/src/modules/<name>/index.ts` that exports an `AppModule`. The loader finds it. To add a connector, put the client in `server/src/connectors/<name>/` with a local mock server for tests, and call it from a module. `AGENTS.md` has the rules and helpers. See also [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md).
+To add a feature module, create `server/src/modules/<name>/index.ts` that exports an `AppModule`. The loader finds it. To add a connector, put the client in `server/src/connectors/<name>/` with a local mock server for tests, and call it from a module. [CONTRIBUTING.md](CONTRIBUTING.md#conventions) has the rules and helpers. See also [docs/architecture.md](docs/architecture.md).
 
 ## Status and limits
 

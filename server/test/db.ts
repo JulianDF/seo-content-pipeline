@@ -6,7 +6,7 @@ import { runMigrations } from "../src/db/migrate.js";
 function testUrl(): string {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) {
-    throw new Error("TEST_DATABASE_URL is not set. Start the dev database first (see AGENTS.md).");
+    throw new Error("TEST_DATABASE_URL is not set. Start the test database (see CONTRIBUTING.md).");
   }
   return url;
 }
